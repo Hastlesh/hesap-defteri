@@ -14,7 +14,7 @@ GIZLILIK = "https://hastlesh.github.io/hesap-defteri/"
 DESTEK = "https://hastlesh.github.io/hesap-defteri/#destek"
 
 ALT_BASLIK = "Gelir gider, borç, stok takibi"
-ANAHTAR = "gelir,gider,bütçe,masraf,veresiye,alacak,cari,kasa,esnaf,stok,muhasebe,maaş,avans,personel,fiş,ekstre"
+ANAHTAR = "gelir,gider,bütçe,masraf,veresiye,alacak,cari,kasa,esnaf,stok,muhasebe,maaş,avans,fiş,ekstre,defter"
 TANITIM = ("Yeni: fiş fotoğrafı, çalışan avans ve maaş takibi, PDF ekstreyi WhatsApp'tan gönder. "
            "Gelir, gider, veresiye ve stok tek defterde; üyelik yok, internet gerekmez.")
 ACIKLAMA = """Hesap Defteri; evde aile bütçesini, dükkânda kasa, veresiye ve stoku takip etmenin en kolay yolu. Üyelik yok, internet gerekmez, bilgilerin yalnızca telefonunda kalır.
