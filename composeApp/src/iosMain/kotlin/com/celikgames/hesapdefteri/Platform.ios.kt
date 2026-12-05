@@ -158,6 +158,7 @@ actual object Cihaz {
     }
 
     actual fun whatsappUygulamalari(): List<Pair<String, String>> {
+        if (gosterimModu()) return listOf("WhatsApp" to "whatsapp")  // simülatörde WhatsApp yok; mağaza görüntüsü için
         val u = NSURL.URLWithString("whatsapp://") ?: return emptyList()
         return if (UIApplication.sharedApplication.canOpenURL(u)) listOf("WhatsApp" to "whatsapp") else emptyList()
     }

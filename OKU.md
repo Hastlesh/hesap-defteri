@@ -16,12 +16,21 @@
   Kişi bakiyesi = Σverdim − Σaldım (+ alacak, − borç). İş modunda veresiye satış/alış rapordaki gelir/gidere sayılır.
 - Ürün stoku = başlangıç − satış kalemleri (GELIR/VERDIM) + alış kalemleri (GIDER/ALDIM). "Eldeki stok" düzeltmesi başlangıcı ayarlar.
 - planli=true → "Yaklaşan ödemeler", bakiyeye işlemez; "Ödendi" bugünün tarihiyle işler.
+- fotolar: fiş/fatura fotoğrafları, uygulama klasöründe "fisler/f<ms>.jpg" (en fazla 1600 px). İşlem/kişi silinince dosya da silinir; açılışta sahipsiz dosyalar temizlenir. JSON yedeğe fotoğraf GİRMEZ.
+- Çalışan: KisiTuru.CALISAN + Kisi.maas. Islem.personel: AVANS/ODEME (VERDIM, hesaptan çıkar) · MAAS/PRIM (ALDIM, hesapsız, gider sayılır).
+  Bakiye − = ödenecek maaş, + = avans fazlası. "Bu ayın maaşlarını yaz" o ay MAAS'ı olmayanlara tek seferde yazar.
+
+## PDF ekstre ve WhatsApp (Pdf.kt, Cihaz)
+- Yerleşim ortak kodda (PdfOp listesi, A4 punto); çizim Android'de PdfDocument, iPhone'da Kopru.swift (JSON → UIGraphicsPDFRenderer).
+- Ekstre: Borç/Alacak/Bakiye (B/A), dönem seçimi (devreden bakiye), planlı hareketler, isteğe bağlı fiş sayfaları.
+- Android: WhatsApp / WhatsApp Business'a "jid" ekstrasıyla doğrudan kişiye. iPhone: paylaşım menüsü (Apple doğrudan kişiye izin vermez). Yazılı mesaj her ikisinde wa.me ile doğrudan sohbete.
+- Masaüstü testi `-Psenaryo=21` → ekran/pdf_*.png (PDF sayfaları resim olarak).
 
 ## Ekranlar
 Karşılama (Ev/İş seçimi) · Özet (bakiye kartı, ayın gelir/gider, hızlı 4 düğme, alacak/borç, kritik stok, hesaplar, yaklaşan, son işlemler)
 · İşlemler (ay ay, arama, filtre, günlere göre) · Borçlar/Cariler (liste, kişi sayfası: 4 hızlı işlem, hatırlatma mesajı paylaş)
 · Rapor (dönem, gelir-gider, son 6 ay grafik, kategori dağılımı, en çok satan ürün, en çok alacak, paylaş)
-· Daha: Hesaplar (transfer, açılış bakiyesi), Stok, Yaklaşan, Kategoriler (emoji), Ayarlar (mod, ad, tema, para birimi, yedek, sıfırla)
+· Daha: Hesaplar (transfer, açılış bakiyesi), Çalışanlar (avans, maaş, prim), Stok, Yaklaşan, Kategoriler (emoji), Ayarlar (mod, ad, tema, para birimi, yedek, sıfırla)
 
 ## Reklam
 AdMob (celikgames.studio, authuser=3), 2026-12-05: Android "Hesap Defteri" ~3246862743 şerit /1047899800; iOS "Hesap Defteri iOS" ~2807704033 şerit /5681454393

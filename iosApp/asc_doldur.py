@@ -14,21 +14,27 @@ GIZLILIK = "https://hastlesh.github.io/hesap-defteri/"
 DESTEK = "https://hastlesh.github.io/hesap-defteri/#destek"
 
 ALT_BASLIK = "Gelir gider, borç, stok takibi"
-ANAHTAR = "gelir,gider,bütçe,masraf,harcama,borç,alacak,cari,kasa,esnaf,bakkal,stok,muhasebe,defter,para"
-TANITIM = ("Gelirini, giderini, veresiyeni ve stokunu tek defterde tut. Ev bütçesi ya da dükkân: "
-           "üyelik yok, internet gerekmez, bilgilerin yalnız telefonunda.")
+ANAHTAR = "gelir,gider,bütçe,masraf,veresiye,alacak,cari,kasa,esnaf,stok,muhasebe,maaş,avans,personel,fiş,ekstre"
+TANITIM = ("Yeni: fiş fotoğrafı, çalışan avans ve maaş takibi, PDF ekstreyi WhatsApp'tan gönder. "
+           "Gelir, gider, veresiye ve stok tek defterde; üyelik yok, internet gerekmez.")
 ACIKLAMA = """Hesap Defteri; evde aile bütçesini, dükkânda kasa, veresiye ve stoku takip etmenin en kolay yolu. Üyelik yok, internet gerekmez, bilgilerin yalnızca telefonunda kalır.
 
 İKİ KULLANIM TİPİ
 • Ev Bütçesi: maaş, market, fatura, kira… gelir ve giderini kategorilere ayır, ay sonunda ne kaldığını gör.
-• İş Yönetimi: satış, alış, müşteri ve tedarikçi hesapları (cari), veresiye ve stok takibi.
+• İş Yönetimi: satış, alış, müşteri ve tedarikçi hesapları (cari), veresiye, stok ve çalışan takibi.
 İstediğin zaman Ayarlar'dan değiştirebilirsin.
+
+YENİ
+• Fiş ve fatura fotoğrafı: aldığın malın fişini kameradan çek ya da galeriden seç, işleme ekle; kaybolmasın.
+• Çalışanlar: avans ver, maaşı yaz, prim ekle, kalan maaşı öde. Ay sonunda avanslar düşülmüş net tutarı gör; tüm çalışanların maaşını tek dokunuşla işle.
+• PDF ekstre: müşterinin, tedarikçinin ya da çalışanın hesap dökümünü tarih, borç, alacak ve bakiyeyle düzgün bir PDF olarak hazırla; istersen fişleri de ekle.
+• WhatsApp'tan gönder: ekstreyi ya da bakiye mesajını kişinin WhatsApp sohbetine gönder. Kişiyi rehberden seç.
 
 ÖZELLİKLER
 • Gelir, gider ve hesaplar arası transfer: nakit, banka, kredi kartı ayrı ayrı.
 • Borç / alacak defteri: kime ne verdin, kimden ne aldın; kişi bazında bakiye.
 • Veresiye satış ve tahsilat; tedarikçiye borç ve ödeme.
-• Tek dokunuşla hatırlatma mesajı: "Hesabınızda 1.250 ₺ borç görünmektedir" — WhatsApp ya da SMS ile gönder.
+• Tek dokunuşla hatırlatma mesajı: "Hesabınızda 1.250 ₺ borç görünmektedir" — WhatsApp'tan ya da başka uygulamayla gönder.
 • Stok: ürün ekle, satışta stok kendiliğinden düşer, alışta artar; azalan ürün uyarısı.
 • Yaklaşan ödemeler: kira, fatura, taksit ve vadeli tahsilatları unutma; "Ödendi" ile işle.
 • Raporlar: bu ay, geçen ay, son 3 ay, bu yıl; gelir-gider karşılaştırması, son 6 ay grafiği, kategori dağılımı, en çok satan ürünler. Raporu paylaş.
@@ -45,7 +51,11 @@ Hesap Defteri ("Account Book") is a simple offline bookkeeping app for individua
 - No account, no login, no registration, no in-app purchases. The app is free.
 - First screen: choose "Ev Butcesi" or "Is Yonetimi", optionally type a name, tap "Basla".
 - "Yeni islem" button: add an expense (Gider), income (Gelir), transfer between accounts, or a credit entry with a person ("Verdim" = I gave / sold on credit, "Aldim" = I received / collected).
-- Tabs: Ozet (summary), Islemler (transactions by month), Borclar/Cariler (people and their balances; share a reminder text), Rapor (charts), Daha (accounts, stock, upcoming payments, categories, settings and backup).
+- Tabs: Ozet (summary), Islemler (transactions by month), Borclar/Cariler (people and their balances), Rapor (charts), Daha (accounts, employees "Calisanlar", stock, upcoming payments, categories, settings and backup).
+- Receipt photo: on the transaction form, "Cek" opens the camera (NSCameraUsageDescription) and "Galeri" opens the system photo picker (PHPicker, no library permission). Photos are stored only inside the app's own folder.
+- Employees ("Calisanlar"): record advances, salary and bonus for staff; the app shows the remaining salary to pay. Nothing is paid or transferred by the app; these are only records.
+- Statement: on a person's page, "Ekstre gonder" creates a PDF statement on the device. It is sent only when the user taps a button: the system share sheet opens (the user can pick WhatsApp, Mail, Files...). "Mesaj olarak gonder" opens a wa.me link with a pre-filled text that the user sends in WhatsApp.
+- "Rehberden sec" opens the system contact picker (CNContactPickerViewController); only the one phone number the user taps is read, no contacts permission is requested.
 - All data stays on the device; backup is exported only when the user taps "Yedegi paylas" (system share sheet).
 
 3. EXTERNAL SERVICES

@@ -47,12 +47,15 @@ jobs:
           xcrun simctl install "$CIHAZ" "$APP"
           mkdir -p ekran
           ac() { xcrun simctl terminate "$CIHAZ" com.celikgames.hesapdefteri 2>/dev/null || true; env SIMCTL_CHILD_HESAP_GOSTERIM=1 "$@" xcrun simctl launch "$CIHAZ" com.celikgames.hesapdefteri; sleep 20; }
-          ac SIMCTL_CHILD_HESAP_ORNEK=ev;                                  xcrun simctl io "$CIHAZ" screenshot ekran/1_ozet_ev.png
-          ac SIMCTL_CHILD_HESAP_ORNEK=is;                                  xcrun simctl io "$CIHAZ" screenshot ekran/2_ozet_is.png
-          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=kisiler; xcrun simctl io "$CIHAZ" screenshot ekran/3_cariler.png
-          ac SIMCTL_CHILD_HESAP_ORNEK=ev SIMCTL_CHILD_HESAP_EKRAN=rapor;   xcrun simctl io "$CIHAZ" screenshot ekran/4_rapor.png
-          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=stok;    xcrun simctl io "$CIHAZ" screenshot ekran/5_stok.png
-          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_TEMA=koyu;     xcrun simctl io "$CIHAZ" screenshot ekran/6_koyu.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is;                                     xcrun simctl io "$CIHAZ" screenshot ekran/1_ozet_is.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=kisiler;    xcrun simctl io "$CIHAZ" screenshot ekran/2_cariler.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=gonder;     xcrun simctl io "$CIHAZ" screenshot ekran/3_ekstre_gonder.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=calisan;    xcrun simctl io "$CIHAZ" screenshot ekran/4_calisan.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=calisanlar; xcrun simctl io "$CIHAZ" screenshot ekran/5_calisanlar.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=ev;                                     xcrun simctl io "$CIHAZ" screenshot ekran/6_ozet_ev.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=ev SIMCTL_CHILD_HESAP_EKRAN=rapor;      xcrun simctl io "$CIHAZ" screenshot ekran/7_rapor.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_EKRAN=stok;       xcrun simctl io "$CIHAZ" screenshot ekran/8_stok.png
+          ac SIMCTL_CHILD_HESAP_ORNEK=is SIMCTL_CHILD_HESAP_TEMA=koyu;        xcrun simctl io "$CIHAZ" screenshot ekran/9_koyu.png
           echo "=== ÇALIŞIYOR MU ==="; xcrun simctl spawn "$CIHAZ" launchctl list | grep -i hesapdefteri || echo "UYGULAMA ÇALIŞMIYOR — çökmüş olabilir"
           echo "=== HATA KAYITLARI ==="; xcrun simctl spawn "$CIHAZ" log show --last 3m --style compact --predicate 'process == "HesapDefteri"' 2>/dev/null | grep -iE "error|fault|crash|exception|uncaught|kotlin" | head -n 60 || true
           ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i hesapdefteri || echo "çökme raporu yok"

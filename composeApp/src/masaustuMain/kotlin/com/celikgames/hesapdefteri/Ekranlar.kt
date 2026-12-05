@@ -34,6 +34,7 @@ fun main(args: Array<String>) {
         "18_calisan" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(154)) }),
         "19_avans" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = 154, hesapId = 1, personel = Personel.AVANS))) }),
         "20_fisli_islem" to (fisliVeri() to { d -> fisResmiYaz(); d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 1, tutar = 1_540_00, fotolar = listOf(FIS), kategoriId = d.v.kategoriler.first().id))) }),
+        "22_gonder" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(150, gonder = true)) }),
         "21_pdf" to (fisliVeri() to { d ->
             fisResmiYaz()
             Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(150)!!, null, true), "musteri.pdf")

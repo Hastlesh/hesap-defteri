@@ -19,7 +19,8 @@ sealed class Ekran {
         /** formun yazılmış hâli (başka ekrana gidip dönünce kaybolmasın) */
         val bellek = mutableMapOf<String, Any>()
     }
-    data class KisiE(val kisiId: Int) : Ekran()
+    /** gonder: gönderme penceresi açık başlasın (yalnız ekran görüntüsü) */
+    data class KisiE(val kisiId: Int, val gonder: Boolean = false) : Ekran()
     data object Hesaplar : Ekran()
     data object Stok : Ekran()
     data object Kategoriler : Ekran()

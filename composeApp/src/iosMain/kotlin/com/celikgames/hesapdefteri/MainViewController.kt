@@ -17,6 +17,9 @@ fun MainViewController(kopru: IosKopru?) = ComposeUIViewController {
                 "kisiler" -> d.sekme = Sekme.Kisiler
                 "rapor" -> d.sekme = Sekme.Rapor
                 "stok" -> d.git(Ekran.Stok)
+                "calisanlar" -> d.git(Ekran.Calisanlar)
+                "calisan" -> d.git(Ekran.KisiE(154))
+                "gonder" -> d.git(Ekran.KisiE(150, gonder = true))
                 "karsilama" -> d.git(Ekran.Karsilama)
             }
         }

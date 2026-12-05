@@ -56,7 +56,7 @@ fun App(d: UygulamaDurum) {
                                 Sekme.Daha -> DahaEkrani(d)
                             }
                             is Ekran.IslemDuzen -> IslemDuzenEkrani(d, e)
-                            is Ekran.KisiE -> KisiEkrani(d, e.kisiId)
+                            is Ekran.KisiE -> KisiEkrani(d, e.kisiId, e.gonder)
                             is Ekran.Hesaplar -> HesaplarEkrani(d)
                             is Ekran.Stok -> StokEkrani(d)
                             is Ekran.Kategoriler -> KategorilerEkrani(d)

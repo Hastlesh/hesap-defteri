@@ -113,11 +113,11 @@ fun KisilerEkrani(d: UygulamaDurum) {
 }
 
 @Composable
-fun KisiEkrani(d: UygulamaDurum, kisiId: Int) {
+fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
     val k = d.kisi(kisiId) ?: run { d.kapat(); return }
     var duzen by remember { mutableStateOf(false) }
     var silSor by remember { mutableStateOf(false) }
-    var gonder by remember { mutableStateOf(false) }
+    var gonder by remember { mutableStateOf(gonderBasla) }
     val b = d.kisiBakiye(k.id)
     val hareketler = d.v.islemler.filter { it.kisiId == k.id }.sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id })
     Column(Modifier.fillMaxSize()) {
