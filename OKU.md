@@ -24,10 +24,13 @@ Karşılama (Ev/İş seçimi) · Özet (bakiye kartı, ayın gelir/gider, hızl�
 · Daha: Hesaplar (transfer, açılış bakiyesi), Stok, Yaklaşan, Kategoriler (emoji), Ayarlar (mod, ad, tema, para birimi, yedek, sıfırla)
 
 ## Reklam
-AdMob'da "Hesap Defteri" Android + iOS uygulaması HENÜZ AÇILMADI → build.gradle.kts, Kopru.swift ve project.yml şu an Google TEST kimlikleriyle (REKLAM_TEST=true).
-Yayından önce gerçek kimliklerle değiştir. Şerit yalnız ana sekmelerde; işlem ekleme ekranında reklam yok.
+AdMob (celikgames.studio, authuser=3), 2026-12-05: Android "Hesap Defteri" ~3246862743 şerit /1047899800; iOS "Hesap Defteri iOS" ~2807704033 şerit /5681454393
+(hepsi ca-app-pub-6396011409934303). Yalnız şerit (ana sekmelerde); tam ekran reklam YOK; işlem ekleme ekranında reklam yok. Debug'da Google test birimi. Mağazaya çıkınca AdMob'da mağazaya bağla.
+
+## İmza
+imza\imza.jks (takma ad hesapdefteri, şifre imza\imza_sifre.txt) — yedek ..\HesapDefteri_imza_yedek. **Depoya koyma.** `yap.ps1` → imzalı HesapDefteri.apk + .aab.
+Xiaomi'de deneme kurulumu: `adb push apk /data/local/tmp/hd.apk` + `adb shell pm install -r /data/local/tmp/hd.apk`.
 
 ## Sıradakiler
-1. Telefonda deneme (kullanıcı) · 2. Simge (tasarim\ikon_yap.py KPSS'ten kaldı, yeniden çiz) · 3. AdMob + imza anahtarı · 4. GitHub deposu (izin) + gizlilik sayfası
+1. GitHub deposu Hastlesh/hesap-defteri (yerel commit c8d4aee hazır; açık depo oluşturma kullanıcı onayı bekliyor) + Pages gizlilik sayfası (docs/) · 2. Play Console + App Store Connect kaydı
 5. İleride: Pro (reklamsız, PIN kilidi, Excel/PDF dışa aktarım), bildirimle ödeme hatırlatma, fatura/fiş fotoğrafı.
-- Bilinen: İşlem ekranından "Kategoriler → Düzenle"ye gidip dönünce yazılan tutar sıfırlanır.

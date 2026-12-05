@@ -45,7 +45,8 @@ import androidx.compose.ui.unit.sp
 fun Kart(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, renk: Color = MaterialTheme.colorScheme.surface, ic: Dp = 16.dp, icerik: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).let { if (onClick != null) it.clickable(onClick = onClick) else it },
-        color = renk, shape = RoundedCornerShape(20.dp), tonalElevation = 0.dp, shadowElevation = 1.dp,
+        // yarı saydam zeminde gölge kutusu içeriden görünmesin
+        color = renk, shape = RoundedCornerShape(20.dp), tonalElevation = 0.dp, shadowElevation = if (renk.alpha < 1f) 0.dp else 1.dp,
     ) { Column(Modifier.padding(ic), content = icerik) }
 }
 
