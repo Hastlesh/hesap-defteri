@@ -39,6 +39,8 @@ jobs:
       - name: Xcode projesi (yapı numarası = 100 + çalıştırma no)
         run: |
           chmod +x gradlew
+          # Bulut Mac'te bellek bol: iPhone (Release) bağlama adımı 2 GB'a sığmıyor (Java heap space)
+          printf '\norg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8\n' >> gradle.properties
           brew install xcodegen && cd iosApp && xcodegen generate
           NO=$((100 + GITHUB_RUN_NUMBER))
           for p in $(find . -name Info.plist -not -path './build/*'); do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NO" "$p"; done
