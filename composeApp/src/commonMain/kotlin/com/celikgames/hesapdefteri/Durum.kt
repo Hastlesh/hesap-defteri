@@ -25,6 +25,7 @@ sealed class Ekran {
     data object Kategoriler : Ekran()
     data object Ayarlar : Ekran()
     data object Yaklasan : Ekran()
+    data object Calisanlar : Ekran()
 }
 
 /** Rapor dönemi */
@@ -45,6 +46,11 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         Depo.oku("veri")?.let { s -> runCatching { v = JSON.decodeFromString(Veri.serializer(), s) } }
         Para.simge = v.ayar.para
         if (!v.ayar.karsilamaGoruldu) yigin += Ekran.Karsilama
+        // Kaydedilmeden bırakılan formlardan kalan fiş fotoğraflarını temizle (açılışta hiçbir form açık değil)
+        runCatching {
+            val kullanilan = v.islemler.flatMap { it.fotolar }.toSet()
+            Cihaz.dosyalar("fisler").filter { it !in kullanilan }.forEach { Cihaz.dosyaSil(it) }
+        }
     }
 
     val mod get() = v.ayar.mod
@@ -110,11 +116,16 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     fun islemKaydet(i: Islem) {
         val yeni = if (i.id == 0) i.copy(id = yeniId()) else i
+        // düzenlemede çıkarılan fotoğrafların dosyası da silinir
+        v.islemler.firstOrNull { it.id == yeni.id }?.fotolar?.filter { it !in yeni.fotolar }?.forEach { Cihaz.dosyaSil(it) }
         degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != yeni.id } + yeni) }
         mesaj = if (i.id == 0) "Kaydedildi" else "Güncellendi"
     }
 
-    fun islemSil(id: Int) { degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != id }) }; mesaj = "Silindi" }
+    fun islemSil(id: Int) {
+        v.islemler.firstOrNull { it.id == id }?.fotolar?.forEach { Cihaz.dosyaSil(it) }
+        degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != id }) }; mesaj = "Silindi"
+    }
 
     /** Planlı ödeme gerçekleşti: bugünün tarihiyle bakiyeye işlenir */
     fun odendi(i: Islem) { islemKaydet(i.copy(planli = false, gun = Tarih.bugun(), dakika = Tarih.simdiDakika())); mesaj = "Ödendi olarak işaretlendi" }
@@ -129,6 +140,7 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     fun kisiKaydet(k: Kisi): Int { val y = if (k.id == 0) k.copy(id = yeniId()) else k; degistir { veri -> veri.copy(kisiler = veri.kisiler.filter { it.id != y.id } + y) }; return y.id }
     fun kisiSil(id: Int) {
+        v.islemler.filter { it.kisiId == id && (it.tur == Tur.VERDIM || it.tur == Tur.ALDIM) }.flatMap { it.fotolar }.forEach { Cihaz.dosyaSil(it) }
         degistir { veri -> veri.copy(kisiler = veri.kisiler.filter { it.id != id }, islemler = veri.islemler.filter { it.kisiId != id || (it.tur != Tur.VERDIM && it.tur != Tur.ALDIM) }.map { if (it.kisiId == id) it.copy(kisiId = null) else it }) }
         mesaj = "Kişi ve hesap hareketleri silindi"
     }
@@ -148,7 +160,34 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         degistir { y }; Para.simge = v.ayar.para; mesaj = "Yedek yüklendi: ${y.islemler.size} işlem"; return true
     }
 
-    fun sifirla() { v = Veri(); hemenKaydet(); yigin.clear(); yigin += Ekran.Karsilama; sekme = Sekme.Ozet }
+    /* ---------------- çalışanlar ---------------- */
+
+    val calisanlar: List<Kisi> get() = v.kisiler.filter { it.calisan }.sortedBy { trKucuk(it.ad) }
+
+    /** Bu ay maaşı yazılmamış (maaşı girilmiş) çalışanlar */
+    fun maasiYazilmamislar(ay: Int = Tarih.ayNo(Tarih.bugun())): List<Kisi> = calisanlar.filter { k ->
+        k.maas > 0 && v.islemler.none { it.kisiId == k.id && it.personel == Personel.MAAS && Tarih.ayNo(it.gun) == ay }
+    }
+
+    /** Seçilen ayın maaşlarını çalışan hesaplarına borç olarak yazar (avanslar kendiliğinden düşülür) */
+    fun maaslariYaz(ay: Int = Tarih.ayNo(Tarih.bugun())): Int {
+        val liste = maasiYazilmamislar(ay)
+        val gun = minOf(Tarih.aySonu(ay), Tarih.bugun())
+        val yeni = liste.map { k -> Islem(yeniId(), Tur.ALDIM, k.maas, gun, Tarih.simdiDakika(), kisiId = k.id, not = "${Tarih.ayAdi(ay)} maaşı", personel = Personel.MAAS) }
+        if (yeni.isNotEmpty()) degistir { it.copy(islemler = it.islemler + yeni) }
+        mesaj = if (yeni.isEmpty()) "Bu ayın maaşları zaten yazılmış" else "${yeni.size} çalışanın maaşı yazıldı"
+        return yeni.size
+    }
+
+    /** Bu ay verilen avans toplamı */
+    fun buAyAvans(kisiId: Int): Long {
+        val ay = Tarih.ayNo(Tarih.bugun())
+        return gercek.filter { it.kisiId == kisiId && it.personel == Personel.AVANS && Tarih.ayNo(it.gun) == ay }.sumOf { it.tutar }
+    }
+
+    fun sifirla() {
+        v.islemler.flatMap { it.fotolar }.forEach { Cihaz.dosyaSil(it) }
+        v = Veri(); hemenKaydet(); yigin.clear(); yigin += Ekran.Karsilama; sekme = Sekme.Ozet }
 
     /* ================================================================ hesaplamalar */
 
@@ -214,8 +253,9 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         for (i in liste) when (i.tur) {
             Tur.GELIR -> g += i.tutar
             Tur.GIDER -> c += i.tutar
-            Tur.VERDIM -> if (isModu && i.hesapId == null) g += i.tutar
-            Tur.ALDIM -> if (isModu && i.hesapId == null) c += i.tutar
+            Tur.VERDIM -> if (isModu && i.hesapId == null && i.personel == null) g += i.tutar
+            // çalışan maaşı/primi yazıldığında gider sayılır (ödemesi ve avans yalnız kasadan çıkıştır)
+            Tur.ALDIM -> if (i.personel == Personel.MAAS || i.personel == Personel.PRIM || (isModu && i.hesapId == null && i.personel == null)) c += i.tutar
             Tur.TRANSFER -> {}
         }
         return g to c
@@ -231,7 +271,7 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         else -> kategori(i.kategoriId)?.ad ?: if (i.tur == Tur.GELIR) "Gelir" else "Gider"
     }
 
-    fun islemEmoji(i: Islem): String = when (i.tur) {
+    fun islemEmoji(i: Islem): String = if (i.personel != null) i.personel.emoji else when (i.tur) {
         Tur.TRANSFER -> "🔁"
         Tur.VERDIM -> "📤"
         Tur.ALDIM -> "📥"
@@ -240,7 +280,7 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     /** Alt satır: tür açıklaması + not */
     fun islemAlt(i: Islem): String {
-        val tur = when (i.tur) {
+        val tur = if (i.personel != null) i.personel.ad + (if (i.personel == Personel.AVANS || i.personel == Personel.ODEME) hesap(i.hesapId)?.let { " (${it.ad})" } ?: "" else "") else when (i.tur) {
             Tur.VERDIM -> if (i.hesapId == null) (if (isModu) "Veresiye satış" else "Verdim") else (if (isModu) "Ödeme yaptım" else "Borç verdim")
             Tur.ALDIM -> if (i.hesapId == null) (if (isModu) "Veresiye alış" else "Aldım") else (if (isModu) "Tahsilat" else "Borç aldım / geri aldım")
             Tur.TRANSFER -> "Transfer"

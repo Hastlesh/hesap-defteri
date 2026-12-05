@@ -19,7 +19,16 @@ enum class Tur { GIDER, GELIR, TRANSFER, VERDIM, ALDIM }
 
 enum class HesapTuru(val ad: String, val emoji: String) { NAKIT("Nakit", "💵"), BANKA("Banka", "🏦"), KART("Kredi kartı", "💳") }
 
-enum class KisiTuru(val ad: String) { MUSTERI("Müşteri"), TEDARIKCI("Tedarikçi"), DIGER("Kişi") }
+enum class KisiTuru(val ad: String) { MUSTERI("Müşteri"), TEDARIKCI("Tedarikçi"), DIGER("Kişi"), CALISAN("Çalışan") }
+
+/**
+ * Çalışan hareketleri (kişi hesabının içinde, VERDIM/ALDIM üzerine etiket):
+ * MAAS/PRIM = ALDIM, hesapsız → çalışana borçlanırım (gider sayılır).
+ * AVANS/ODEME = VERDIM, hesaptan → kasadan çıkar, borcum azalır.
+ */
+enum class Personel(val ad: String, val emoji: String) {
+    AVANS("Avans", "💸"), MAAS("Maaş", "🗓️"), PRIM("Prim / ek ödeme", "🎁"), ODEME("Maaş ödemesi", "✅")
+}
 
 @Serializable
 data class Hesap(val id: Int, val ad: String, val tur: HesapTuru = HesapTuru.NAKIT, val baslangic: Long = 0, val arsiv: Boolean = false)
@@ -28,7 +37,13 @@ data class Hesap(val id: Int, val ad: String, val tur: HesapTuru = HesapTuru.NAK
 data class Kategori(val id: Int, val ad: String, val emoji: String, val gelir: Boolean, val renk: Int = 0)
 
 @Serializable
-data class Kisi(val id: Int, val ad: String, val tel: String = "", val not: String = "", val tur: KisiTuru = KisiTuru.DIGER)
+data class Kisi(
+    val id: Int, val ad: String, val tel: String = "", val not: String = "", val tur: KisiTuru = KisiTuru.DIGER,
+    /** yalnız çalışan: aylık maaş (kuruş) */
+    val maas: Long = 0,
+) {
+    val calisan: Boolean get() = tur == KisiTuru.CALISAN
+}
 
 @Serializable
 data class Urun(
@@ -64,6 +79,10 @@ data class Islem(
     /** true = henüz ödenmedi (yaklaşan ödeme / vade); bakiyeye işlemez */
     val planli: Boolean = false,
     val kalemler: List<Kalem> = emptyList(),
+    /** fiş / fatura fotoğrafları: uygulama klasöründeki dosya adları ("fisler/….jpg") */
+    val fotolar: List<String> = emptyList(),
+    /** çalışan hareketi etiketi (avans, maaş…) */
+    val personel: Personel? = null,
 )
 
 @Serializable
@@ -207,3 +226,28 @@ fun miktarOku(metin: String): Long? {
 
 /** Türkçe küçük harf (arama için) */
 fun trKucuk(s: String): String = s.replace('I', 'ı').replace('İ', 'i').lowercase()
+
+/** Telefonu WhatsApp biçimine çevirir: "0532 111 22 33" → "905321112233". Uygun değilse null. */
+fun whatsappNo(tel: String): String? {
+    val r = tel.filter { it.isDigit() }
+    val n = when {
+        tel.trim().startsWith("+") -> r
+        r.startsWith("00") -> r.drop(2)
+        r.length == 11 && r.startsWith("0") -> "9$r"
+        r.length == 10 && r.startsWith("5") -> "90$r"
+        r.length == 12 && r.startsWith("90") -> r
+        else -> r
+    }
+    return if (n.length in 10..15) n else null
+}
+
+/** URL için yüzde kodlama (UTF-8) */
+fun urlKodla(s: String): String {
+    val sb = StringBuilder()
+    for (b in s.encodeToByteArray()) {
+        val c = b.toInt() and 0xFF
+        if ((c in 'a'.code..'z'.code) || (c in 'A'.code..'Z'.code) || (c in '0'.code..'9'.code) || c == '-'.code || c == '.'.code || c == '_'.code || c == '~'.code) sb.append(c.toChar())
+        else { sb.append('%'); sb.append("0123456789ABCDEF"[c shr 4]); sb.append("0123456789ABCDEF"[c and 15]) }
+    }
+    return sb.toString()
+}

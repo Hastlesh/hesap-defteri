@@ -74,7 +74,7 @@ fun RaporEkrani(d: UygulamaDurum) {
         Kart { AylikGrafik(d) }
 
         // Kategoriler
-        GiderKategorileri(d, liste.filter { it.tur == Tur.GIDER }, "Giderler kategoriye göre", Renk.Gider)
+        GiderKategorileri(d, liste.filter { it.tur == Tur.GIDER || it.personel == Personel.MAAS || it.personel == Personel.PRIM }, "Giderler kategoriye göre", Renk.Gider)
         GiderKategorileri(d, liste.filter { it.tur == Tur.GELIR }, if (d.isModu) "Satış/gelir kategoriye göre" else "Gelirler kategoriye göre", Renk.Gelir)
 
         // İş: en çok satan ürünler + en çok alacak
@@ -110,11 +110,14 @@ fun RaporEkrani(d: UygulamaDurum) {
 private fun GiderKategorileri(d: UygulamaDurum, liste: List<Islem>, baslik: String, renk: androidx.compose.ui.graphics.Color) {
     if (liste.isEmpty()) return
     val toplam = liste.sumOf { it.tutar }.coerceAtLeast(1)
-    val gruplar = liste.groupBy { it.kategoriId }.map { (id, l) -> (d.kategori(id)) to l.sumOf { it.tutar } }.sortedByDescending { it.second }
+    // çalışan maaş/primleri ayrı satır (kategori id'si -1)
+    val gruplar = liste.groupBy { if (it.personel != null) -1 else it.kategoriId }.map { (id, l) -> id to l.sumOf { it.tutar } }.sortedByDescending { it.second }
     BolumBaslik(baslik)
     Kart {
-        gruplar.forEach { (k, t) ->
-            OranSatiri("${k?.emoji ?: "📌"} ${k?.ad ?: "Kategorisiz"}", "%${t * 100 / toplam}", Para.yaz(t), t.toFloat() / gruplar.first().second.coerceAtLeast(1), if (k != null) Renk.kat(k.renk) else renk)
+        gruplar.forEach { (id, t) ->
+            val k = d.kategori(id)
+            val ad = if (id == -1) "👷 Çalışan maaş / prim" else "${k?.emoji ?: "📌"} ${k?.ad ?: "Kategorisiz"}"
+            OranSatiri(ad, "%${t * 100 / toplam}", Para.yaz(t), t.toFloat() / gruplar.first().second.coerceAtLeast(1), if (k != null) Renk.kat(k.renk) else if (id == -1) Renk.Mor else renk)
         }
     }
 }

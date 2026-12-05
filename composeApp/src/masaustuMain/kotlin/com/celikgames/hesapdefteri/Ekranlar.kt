@@ -30,6 +30,16 @@ fun main(args: Array<String>) {
         "14_yaklasan" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.Yaklasan) }),
         "15_ozet_koyu" to (Ornek.veri(Mod.IS, "koyu") to { _ -> }),
         "16_hesaplar" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.Hesaplar) }),
+        "17_calisanlar" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.Calisanlar) }),
+        "18_calisan" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(154)) }),
+        "19_avans" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = 154, hesapId = 1, personel = Personel.AVANS))) }),
+        "20_fisli_islem" to (fisliVeri() to { d -> fisResmiYaz(); d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 1, tutar = 1_540_00, fotolar = listOf(FIS), kategoriId = d.v.kategoriler.first().id))) }),
+        "21_pdf" to (fisliVeri() to { d ->
+            fisResmiYaz()
+            Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(150)!!, null, true), "musteri.pdf")
+            Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(154)!!, d.donemAraligi(Donem.BuAy), false), "calisan.pdf")
+            d.git(Ekran.KisiE(150))
+        }),
     )
     val sec = args.firstOrNull() ?: "hepsi"
     senaryolar.filterKeys { sec == "hepsi" || it.contains(sec) }.forEach { (ad, s) ->
@@ -46,4 +56,30 @@ fun main(args: Array<String>) {
         println("ekran/$ad.png")
     }
     kotlin.system.exitProcess(0)
+}
+
+/** İş örneği + Hasan Usta'nın veresiye satışına sahte bir fiş fotoğrafı */
+private const val FIS = "fisler/ornek.jpg"
+
+/** Sahte fiş resmi (açılıştaki temizlik silebildiği için senaryoda yeniden yazılır) */
+private fun fisResmiYaz() {
+    val ad = FIS
+    val img = java.awt.image.BufferedImage(600, 900, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    val g = img.createGraphics()
+    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+    g.color = java.awt.Color(0xF4F1EA); g.fillRect(0, 0, 600, 900)
+    g.color = java.awt.Color(0x333333); g.font = java.awt.Font("Monospaced", java.awt.Font.BOLD, 34)
+    g.drawString("YILDIZ TOPTAN", 150, 90)
+    g.font = java.awt.Font("Monospaced", java.awt.Font.PLAIN, 24)
+    listOf("Un 10 kg      x3   1.020,00", "Çay 1 kg      x2     520,00", "", "TOPLAM          1.540,00", "", "NAKİT", "Teşekkürler").forEachIndexed { i, s -> g.drawString(s, 60, 200 + i * 48) }
+    g.dispose()
+    java.io.File(Cihaz.kok, "fisler").mkdirs()
+    javax.imageio.ImageIO.write(img, "jpg", java.io.File(Cihaz.kok, ad))
+}
+
+private fun fisliVeri(): Veri {
+    val ad = FIS
+    val v = Ornek.veri(Mod.IS)
+    val hedef = v.islemler.first { it.kisiId == 150 && it.kalemler.isNotEmpty() }
+    return v.copy(islemler = v.islemler.map { if (it.id == hedef.id) it.copy(fotolar = listOf(ad)) else it })
 }

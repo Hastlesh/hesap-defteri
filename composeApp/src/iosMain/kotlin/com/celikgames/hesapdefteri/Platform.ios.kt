@@ -7,6 +7,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.UIKitView
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSData
+import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSURL
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.dataWithContentsOfFile
+import platform.UIKit.UIViewController
+import platform.posix.memcpy
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarUnitDay
 import platform.Foundation.NSCalendarUnitHour
@@ -35,6 +46,13 @@ interface IosKopru {
     fun seritGorunum(): UIView
     fun gecisGoster(): Boolean
     fun puanIste()
+    /** Kamera ya da galeriden fotoğraf; küçültülmüş JPEG "hedef" yoluna yazılır. sonuc: yazılan yol ya da null */
+    fun fotoAl(kamera: Boolean, hedef: String, sonuc: (String?) -> Unit)
+    fun kameraVar(): Boolean
+    /** PdfBelge JSON'unu çizip "hedef" yoluna yazar; resim adları "kok" klasörüne göre */
+    fun pdfCiz(json: String, hedef: String, kok: String): Boolean
+    /** Rehberden telefon seçimi: (ad, telefon) — vazgeçilirse (null, null) */
+    fun rehberdenSec(sonuc: (String?, String?) -> Unit)
 }
 
 object IosAyar { var kopru: IosKopru? = null }
@@ -86,9 +104,71 @@ actual object GecisReklami {
 actual fun magazaSayfasiAc() { IosAyar.kopru?.puanIste() }
 
 
-actual fun paylas(metin: String) {
-    val kok = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
-    var ust = kok
+private fun ustDenetleyici(): UIViewController? {
+    var ust = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return null
     while (ust.presentedViewController != null) ust = ust.presentedViewController!!
-    ust.presentViewController(UIActivityViewController(listOf(metin), null), true, null)
+    return ust
+}
+
+actual fun paylas(metin: String) {
+    ustDenetleyici()?.presentViewController(UIActivityViewController(listOf(metin), null), true, null)
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual object Cihaz {
+    /** Apple, dosyanın doğrudan bir WhatsApp kişisine gönderilmesine izin vermez: paylaşım menüsünden kişi seçilir */
+    actual val dogrudanKisiye: Boolean = false
+
+    private val fm get() = NSFileManager.defaultManager
+    private fun kok(): String = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String
+    private fun yol(ad: String) = kok() + "/" + ad
+    private fun klasorAc(ad: String) { fm.createDirectoryAtPath(yol(ad), true, null, null) }
+
+    actual fun fotoAl(kamera: Boolean, sonuc: (String?) -> Unit) {
+        val k = IosAyar.kopru ?: return sonuc(null)
+        klasorAc("fisler")
+        val ad = "fisler/f${simdiMs()}.jpg"
+        k.fotoAl(kamera, yol(ad)) { r -> sonuc(if (r != null) ad else null) }
+    }
+
+    actual fun kameraVar(): Boolean = IosAyar.kopru?.kameraVar() ?: false
+
+    actual fun dosyaOku(ad: String): ByteArray? {
+        val d = NSData.dataWithContentsOfFile(yol(ad)) ?: return null
+        val n = d.length.toInt()
+        if (n == 0) return ByteArray(0)
+        return ByteArray(n).apply { usePinned { memcpy(it.addressOf(0), d.bytes, d.length) } }
+    }
+
+    actual fun dosyaSil(ad: String) { fm.removeItemAtPath(yol(ad), null) }
+
+    actual fun dosyalar(klasor: String): List<String> =
+        (fm.contentsOfDirectoryAtPath(yol(klasor), null) ?: emptyList<Any?>()).mapNotNull { (it as? String)?.let { a -> "$klasor/$a" } }
+
+    actual fun pdfYaz(belge: PdfBelge, ad: String): Boolean {
+        val k = IosAyar.kopru ?: return false
+        fm.removeItemAtPath(yol("pdf"), null)
+        klasorAc("pdf")
+        return k.pdfCiz(JSON.encodeToString(PdfBelge.serializer(), belge), yol("pdf/$ad"), kok())
+    }
+
+    actual fun dosyaGonder(ad: String, mime: String, paket: String?, telefon: String?) {
+        val url = NSURL.fileURLWithPath(yol(ad))
+        ustDenetleyici()?.presentViewController(UIActivityViewController(listOf(url), null), true, null)
+    }
+
+    actual fun whatsappUygulamalari(): List<Pair<String, String>> {
+        val u = NSURL.URLWithString("whatsapp://") ?: return emptyList()
+        return if (UIApplication.sharedApplication.canOpenURL(u)) listOf("WhatsApp" to "whatsapp") else emptyList()
+    }
+
+    actual fun whatsappMesaj(telefon: String, metin: String, paket: String?) {
+        val u = NSURL.URLWithString("https://wa.me/$telefon?text=${urlKodla(metin)}") ?: return
+        UIApplication.sharedApplication.openURL(u, emptyMap<Any?, Any>(), null)
+    }
+
+    actual fun rehberdenSec(sonuc: (Pair<String, String>?) -> Unit) {
+        val k = IosAyar.kopru ?: return sonuc(null)
+        k.rehberdenSec { a, t -> sonuc(if (t.isNullOrBlank()) null else (a ?: "") to t) }
+    }
 }

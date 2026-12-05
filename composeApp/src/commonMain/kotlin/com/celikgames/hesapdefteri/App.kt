@@ -62,6 +62,7 @@ fun App(d: UygulamaDurum) {
                             is Ekran.Kategoriler -> KategorilerEkrani(d)
                             is Ekran.Ayarlar -> AyarlarEkrani(d)
                             is Ekran.Yaklasan -> YaklasanEkrani(d)
+                            is Ekran.Calisanlar -> CalisanlarEkrani(d)
                         }
                     }
                     // Yeni işlem düğmesi (Özet ve İşlemler sekmelerinde)

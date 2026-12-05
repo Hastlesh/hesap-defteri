@@ -1,10 +1,14 @@
 package com.celikgames.hesapdefteri
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import java.lang.ref.WeakReference
 
@@ -17,6 +21,13 @@ class MainActivity : ComponentActivity() {
         AndroidBaglam.ctx = applicationContext
         AndroidBaglam.etkinlik = WeakReference(this)
         AdMob.baslat(this)
+        // Fiş fotoğrafı (kamera / galeri) ve rehberden kişi: izin istemeden, sistem seçicileriyle
+        val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { Cihaz.kameraBitti(it) }
+        val galeri = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { Cihaz.galeriBitti(it) }
+        val rehber = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { Cihaz.rehberBitti(it.data?.data) }
+        Cihaz.kameraIste = { kamera.launch(it) }
+        Cihaz.galeriIste = { galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        Cihaz.rehberIste = { rehber.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
         durum = UygulamaDurum(lifecycleScope)
         // Geri tuşu: uygulama içi ekran yığını; en baştaysa uygulamadan çık
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

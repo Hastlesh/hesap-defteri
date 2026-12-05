@@ -30,3 +30,32 @@ expect fun magazaSayfasiAc()
 
 /** Uygulamayı arkadaşla paylaş */
 expect fun paylas(metin: String)
+
+/**
+ * Telefona özgü dosya işleri. Dosya adları uygulama klasörüne göre ("fisler/a.jpg", "pdf/ekstre.pdf").
+ * Sonuç geri çağrıları ana iş parçacığında gelir.
+ */
+expect object Cihaz {
+    /** Android: dosya doğrudan kişinin WhatsApp sohbetine gider · iPhone: Apple izin vermez, kişi WhatsApp'ta seçilir */
+    val dogrudanKisiye: Boolean
+    /** Kamera (true) ya da galeri: fotoğraf küçültülüp "fisler/" içine JPEG kaydedilir; vazgeçilirse null */
+    fun fotoAl(kamera: Boolean, sonuc: (String?) -> Unit)
+    fun kameraVar(): Boolean
+    fun dosyaOku(ad: String): ByteArray?
+    fun dosyaSil(ad: String)
+    /** klasördeki dosya adları ("fisler/…") */
+    fun dosyalar(klasor: String): List<String>
+    /** PDF çizip "pdf/<ad>" olarak kaydeder */
+    fun pdfYaz(belge: PdfBelge, ad: String): Boolean
+    /**
+     * Dosyayı gönderir. paket: WhatsApp uygulaması (whatsappUygulamalari'ndan) ya da null = paylaşım menüsü.
+     * Android'de telefon verilirse doğrudan o kişinin sohbeti açılır; iPhone'da kişi WhatsApp'ta seçilir.
+     */
+    fun dosyaGonder(ad: String, mime: String, paket: String?, telefon: String?)
+    /** Kurulu WhatsApp'lar: (görünen ad, paket) */
+    fun whatsappUygulamalari(): List<Pair<String, String>>
+    /** WhatsApp'ta o numaraya yazılı mesaj (sohbet doğrudan açılır) */
+    fun whatsappMesaj(telefon: String, metin: String, paket: String?)
+    /** Rehberden kişi seç: (ad, telefon) ya da null */
+    fun rehberdenSec(sonuc: (Pair<String, String>?) -> Unit)
+}

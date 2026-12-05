@@ -43,15 +43,27 @@ object Ornek {
             val kisiler = listOf(
                 Kisi(150, "Hasan Usta", "0533 444 55 66", tur = KisiTuru.MUSTERI), Kisi(151, "Kardeşler Market", tur = KisiTuru.MUSTERI),
                 Kisi(152, "Yıldız Toptan", "0212 555 00 11", tur = KisiTuru.TEDARIKCI), Kisi(153, "Zeynep Hanım", tur = KisiTuru.MUSTERI),
+                Kisi(154, "Murat Kaya", "0535 222 33 44", "Kasiyer", KisiTuru.CALISAN, 28_000_00), Kisi(155, "Elif Demir", "", "Depo", KisiTuru.CALISAN, 17_500_00),
             )
             val urunler = listOf(
                 Urun(160, "Çay (1 kg)", "paket", 180_00, 260_00, 40_000, 10_000), Urun(161, "Şeker (5 kg)", "paket", 210_00, 290_00, 25_000, 8_000),
                 Urun(162, "Ayçiçek yağı 5 lt", "adet", 420_00, 540_00, 12_000, 5_000), Urun(163, "Un 10 kg", "adet", 260_00, 340_00, 6_000, 6_000),
             )
             val i = mutableListOf<Islem>()
-            fun e(t: Tur, tl: Long, gun: Int, h: Int? = 1, kt: Int? = null, ki: Int? = null, not: String = "", planli: Boolean = false, kalem: List<Kalem> = emptyList()) {
-                i += Islem(++id, t, if (kalem.isNotEmpty()) kalem.sumOf { it.tutar } else tl * 100, b - gun, 540 + id, h, null, kt, ki, not, planli, kalem)
+            fun e(t: Tur, tl: Long, gun: Int, h: Int? = 1, kt: Int? = null, ki: Int? = null, not: String = "", planli: Boolean = false, kalem: List<Kalem> = emptyList(), p: Personel? = null) {
+                i += Islem(++id, t, if (kalem.isNotEmpty()) kalem.sumOf { it.tutar } else tl * 100, b - gun, 540 + id, h, null, kt, ki, not, planli, kalem, personel = p)
             }
+            // çalışanlar: geçen ayın maaşı yazıldı ve ödendi, bu ay avans verildi
+            val gecenAy = Tarih.ayNo(b) - 1
+            val gecenAySonu = b - Tarih.aySonu(gecenAy)
+            e(Tur.ALDIM, 28_000, gecenAySonu, null, ki = 154, not = "${Tarih.ayAdi(gecenAy)} maaşı", p = Personel.MAAS)
+            e(Tur.ALDIM, 17_500, gecenAySonu, null, ki = 155, not = "${Tarih.ayAdi(gecenAy)} maaşı", p = Personel.MAAS)
+            e(Tur.VERDIM, 24_000, gecenAySonu - 1, 2, ki = 154, p = Personel.ODEME)
+            e(Tur.VERDIM, 17_500, gecenAySonu - 1, 2, ki = 155, p = Personel.ODEME)
+            e(Tur.VERDIM, 4_000, gecenAySonu + 12, 1, ki = 154, p = Personel.AVANS)
+            e(Tur.VERDIM, 5_000, 2, 1, ki = 154, not = "Kira için", p = Personel.AVANS)
+            e(Tur.ALDIM, 1_500, 1, null, ki = 154, not = "Fazla mesai", p = Personel.PRIM)
+            e(Tur.VERDIM, 2_000, 0, 1, ki = 155, p = Personel.AVANS)
             e(Tur.GELIR, 0, 0, 1, k("Satış", true), kalem = listOf(Kalem(160, 3000, 260_00), Kalem(162, 2000, 540_00)))
             e(Tur.GELIR, 0, 0, 3, k("Satış", true), kalem = listOf(Kalem(161, 4000, 290_00)))
             e(Tur.VERDIM, 0, 1, null, ki = 150, kalem = listOf(Kalem(163, 3000, 340_00), Kalem(160, 2000, 260_00)))

@@ -81,6 +81,10 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     var not by e.tut("not") { mutableStateOf(ilk.not) }
     var planli by e.tut("planli") { mutableStateOf(ilk.planli) }
     val kalemler = e.tut("kalemler") { mutableStateListOf<Kalem>().apply { addAll(ilk.kalemler) } }
+    val fotolar = e.tut("fotolar") { mutableStateListOf<String>().apply { addAll(ilk.fotolar) } }
+    /** çalışan hareketi (avans, maaş…): tür sabit, açıklamalar ona göre */
+    val personel = ilk.personel
+    val maasYazimi = personel == Personel.MAAS || personel == Personel.PRIM
     var takvim by remember { mutableStateOf(false) }
     var kisiSec by remember { mutableStateOf(false) }
     var urunSec by remember { mutableStateOf(false) }
@@ -89,7 +93,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
 
     val renk = turRengi(tur)
     val kalemToplam = kalemler.sumOf { it.tutar }
-    val urunlu = d.isModu && tur != Tur.TRANSFER && d.v.urunler.isNotEmpty()
+    val urunlu = d.isModu && tur != Tur.TRANSFER && d.v.urunler.isNotEmpty() && personel == null
 
     fun kaydet() {
         val tutar = if (kalemler.isNotEmpty()) kalemToplam else Para.oku(tutarMetin)
@@ -97,29 +101,39 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             tutar == null || tutar <= 0 -> "Tutarı yaz"
             tur == Tur.TRANSFER && (hesapId == null || hedefId == null || hesapId == hedefId) -> "Transfer için iki farklı hesap seç"
             (tur == Tur.GELIR || tur == Tur.GIDER) && hesapId == null -> "Hesap seç"
-            (tur == Tur.VERDIM || tur == Tur.ALDIM) && kisiId == null -> "Kişi seç"
+            (tur == Tur.VERDIM || tur == Tur.ALDIM) && kisiId == null -> if (personel != null) "Çalışan seç" else "Kişi seç"
+            personel != null && !maasYazimi && hesapId == null -> "Paranın çıktığı hesabı seç"
             else -> null
         }
         if (hata != null) return
         d.islemKaydet(
             Islem(
                 id = islem?.id ?: 0, tur = tur, tutar = tutar!!, gun = gun, dakika = islem?.dakika ?: Tarih.simdiDakika(),
-                hesapId = hesapId, hedefHesapId = if (tur == Tur.TRANSFER) hedefId else null,
+                hesapId = if (maasYazimi) null else hesapId, hedefHesapId = if (tur == Tur.TRANSFER) hedefId else null,
                 kategoriId = if (tur == Tur.GELIR || tur == Tur.GIDER) kategoriId else null,
-                kisiId = if (tur == Tur.TRANSFER) null else kisiId, not = not.trim(), planli = planli && tur != Tur.TRANSFER,
+                kisiId = if (tur == Tur.TRANSFER) null else kisiId, not = not.trim(), planli = planli && tur != Tur.TRANSFER && personel == null,
                 kalemler = if (tur == Tur.TRANSFER) emptyList() else kalemler.toList(),
+                fotolar = fotolar.toList(), personel = personel,
             ),
         )
         d.kapat()
     }
 
     Column(Modifier.fillMaxSize()) {
-        UstCubuk(if (islem == null) "Yeni işlem" else "İşlemi düzenle", { d.kapat() }) {
+        val baslik = when {
+            islem != null -> if (personel != null) "${personel.ad} · düzenle" else "İşlemi düzenle"
+            personel == Personel.AVANS -> "Avans ver"
+            personel == Personel.MAAS -> "Maaş yaz"
+            personel == Personel.PRIM -> "Prim / ek ödeme"
+            personel == Personel.ODEME -> "Maaş öde"
+            else -> "Yeni işlem"
+        }
+        UstCubuk(baslik, { d.kapat() }) {
             if (islem != null) IconButton({ silSor = true }) { Icon(Icons.Rounded.DeleteOutline, "Sil", tint = Renk.Gider) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // Tür
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Tür (çalışan hareketinde sabit)
+            if (personel == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tur.entries.forEach { t ->
                     SecimHap(turAdi(t, d.isModu), tur == t, turRengi(t)) {
                         tur = t
@@ -128,7 +142,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                     }
                 }
             }
-            Soluk(turAciklama(d, tur, hesapId), boyut = 13.sp)
+            Soluk(personel?.let { personelAciklama(it) } ?: turAciklama(d, tur, hesapId), boyut = 13.sp)
 
             // Tutar
             if (kalemler.isEmpty()) {
@@ -171,14 +185,14 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
 
             // Kişi
             if (tur == Tur.VERDIM || tur == Tur.ALDIM) {
-                BolumBaslik(if (d.isModu) "Müşteri / tedarikçi" else "Kişi")
+                BolumBaslik(if (personel != null) "Çalışan" else if (d.isModu) "Müşteri / tedarikçi" else "Kişi")
                 val k = d.kisi(kisiId)
                 Kart(onClick = { kisiSec = true }, ic = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (k != null) { HarfYuvarlak(k.ad, Renk.Alacak, 38.dp); Spacer(Modifier.width(10.dp)) }
                         Column(Modifier.weight(1f)) {
                             Text(k?.ad ?: "Kişi seç", fontWeight = FontWeight.SemiBold, color = if (k == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            if (k != null) { val b = d.kisiBakiye(k.id); Soluk(bakiyeYazi(b, d.isModu), boyut = 12.5.sp) }
+                            if (k != null) { val b = d.kisiBakiye(k.id); Soluk(bakiyeYazi(b, d.isModu, k.calisan), boyut = 12.5.sp) }
                         }
                         Text("Değiştir", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                     }
@@ -195,10 +209,10 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 }
             }
 
-            // Hesap
-            BolumBaslik(if (tur == Tur.TRANSFER) "Nereden" else "Hesap")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (tur == Tur.VERDIM || tur == Tur.ALDIM) SecimHap(if (d.isModu) "Veresiye (kasaya işleme)" else "Hesaba işleme", hesapId == null, Renk.Alacak) { hesapId = null }
+            // Hesap (maaş/prim yazımında para çıkmaz: hesap yok)
+            if (!maasYazimi) BolumBaslik(if (tur == Tur.TRANSFER) "Nereden" else if (personel != null) "Hangi hesaptan" else "Hesap")
+            if (!maasYazimi) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if ((tur == Tur.VERDIM || tur == Tur.ALDIM) && personel == null) SecimHap(if (d.isModu) "Veresiye (kasaya işleme)" else "Hesaba işleme", hesapId == null, Renk.Alacak) { hesapId = null }
                 hesaplar.forEach { h -> SecimHap("${h.tur.emoji} ${h.ad}", hesapId == h.id) { hesapId = h.id } }
             }
             if (tur == Tur.TRANSFER) {
@@ -223,8 +237,11 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 }
             }
 
+            // Fiş / fatura fotoğrafları
+            FisBolumu(fotolar)
+
             // Planlı
-            if (tur != Tur.TRANSFER) {
+            if (tur != Tur.TRANSFER && personel == null) {
                 Kart(ic = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -271,6 +288,13 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     }
 }
 
+private fun personelAciklama(p: Personel): String = when (p) {
+    Personel.AVANS -> "Çalışana avans: seçtiğin hesaptan çıkar, maaşından düşülür."
+    Personel.ODEME -> "Maaş ödemesi: seçtiğin hesaptan çıkar, çalışana borcun azalır."
+    Personel.MAAS -> "Maaşı hesabına yaz: çalışana borçlanırsın (gider sayılır). Verdiğin avanslar kendiliğinden düşülür; kalanı \"Maaş öde\" ile ödersin."
+    Personel.PRIM -> "Prim, mesai ya da ek ödemeyi hesabına yaz: çalışana borçlanırsın (gider sayılır)."
+}
+
 private fun turAciklama(d: UygulamaDurum, t: Tur, hesapId: Int?): String {
     val h = d.hesap(hesapId)?.ad
     return when (t) {
@@ -284,7 +308,9 @@ private fun turAciklama(d: UygulamaDurum, t: Tur, hesapId: Int?): String {
     }
 }
 
-fun bakiyeYazi(b: Long, isModu: Boolean): String = when {
+fun bakiyeYazi(b: Long, isModu: Boolean, calisan: Boolean = false): String = when {
+    calisan && b > 0 -> "Avans fazlası: ${Para.yaz(b)}"
+    calisan && b < 0 -> "Ödenecek maaş: ${Para.yaz(-b)}"
     b > 0 -> "Sana borçlu: ${Para.yaz(b)}"
     b < 0 -> "Sen borçlusun: ${Para.yaz(-b)}"
     else -> "Hesap kapalı"
@@ -312,7 +338,7 @@ fun KisiSecici(d: UygulamaDurum, onKapat: () -> Unit, sec: (Int) -> Unit) {
                     items(liste, key = { it.id }) { k ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { sec(k.id) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             HarfYuvarlak(k.ad, Renk.Alacak, 34.dp); Spacer(Modifier.width(10.dp))
-                            Column { Text(k.ad, fontWeight = FontWeight.SemiBold); Soluk(bakiyeYazi(d.kisiBakiye(k.id), d.isModu), boyut = 12.sp) }
+                            Column { Text(k.ad, fontWeight = FontWeight.SemiBold); Soluk(bakiyeYazi(d.kisiBakiye(k.id), d.isModu, k.calisan), boyut = 12.sp) }
                         }
                     }
                     if (liste.isEmpty() && ara.isBlank()) item { Soluk("Henüz kişi yok. Adını yazıp ekle.") }

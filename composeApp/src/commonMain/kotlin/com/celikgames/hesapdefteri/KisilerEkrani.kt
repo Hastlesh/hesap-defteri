@@ -1,9 +1,13 @@
 package com.celikgames.hesapdefteri
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private enum class KisiFiltre(val ad: String) { Hepsi("Hepsi"), Alacak("Alacaklarım"), Borc("Borçlarım"), Musteri("Müşteriler"), Tedarikci("Tedarikçiler") }
+private enum class KisiFiltre(val ad: String) { Hepsi("Hepsi"), Alacak("Alacaklarım"), Borc("Borçlarım"), Musteri("Müşteriler"), Tedarikci("Tedarikçiler"), Calisan("Çalışanlar") }
 
 @Composable
 fun KisilerEkrani(d: UygulamaDurum) {
@@ -55,6 +59,7 @@ fun KisilerEkrani(d: UygulamaDurum) {
         (q.isEmpty() || trKucuk(k.ad).contains(q) || k.tel.contains(q)) && when (filtre) {
             KisiFiltre.Hepsi -> true; KisiFiltre.Alacak -> b > 0; KisiFiltre.Borc -> b < 0
             KisiFiltre.Musteri -> k.tur == KisiTuru.MUSTERI; KisiFiltre.Tedarikci -> k.tur == KisiTuru.TEDARIKCI
+            KisiFiltre.Calisan -> k.calisan
         }
     }.sortedWith(compareByDescending<Pair<Kisi, Long>> { kotlin.math.abs(it.second) }.thenBy { trKucuk(it.first.ad) })
 
@@ -74,7 +79,13 @@ fun KisilerEkrani(d: UygulamaDurum) {
         item { OutlinedTextField(ara, { ara = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Ara: ad ya da telefon") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }) }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KisiFiltre.entries.filter { d.isModu || (it != KisiFiltre.Musteri && it != KisiFiltre.Tedarikci) }.forEach { f -> SecimHap(f.ad, filtre == f) { filtre = f } }
+                KisiFiltre.entries.filter {
+                    when (it) {
+                        KisiFiltre.Musteri, KisiFiltre.Tedarikci -> d.isModu
+                        KisiFiltre.Calisan -> d.v.kisiler.any { k -> k.calisan }
+                        else -> true
+                    }
+                }.forEach { f -> SecimHap(f.ad, filtre == f) { filtre = f } }
             }
         }
         if (liste.isEmpty()) item {
@@ -83,15 +94,15 @@ fun KisilerEkrani(d: UygulamaDurum) {
         items(liste, key = { it.first.id }) { (k, b) ->
             Kart(onClick = { d.git(Ekran.KisiE(k.id)) }, ic = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    HarfYuvarlak(k.ad, if (k.tur == KisiTuru.TEDARIKCI) Renk.Borc else Renk.Alacak)
+                    HarfYuvarlak(k.ad, when (k.tur) { KisiTuru.TEDARIKCI -> Renk.Borc; KisiTuru.CALISAN -> Renk.Mor; else -> Renk.Alacak })
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(k.ad, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Soluk(listOf(if (d.isModu) k.tur.ad else "", k.tel).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" }, boyut = 12.5.sp)
+                        Soluk(listOf(if (d.isModu || k.calisan) k.tur.ad else "", k.tel).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" }, boyut = 12.5.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(Para.yaz(kotlin.math.abs(b)), fontWeight = FontWeight.ExtraBold, color = when { b > 0 -> Renk.Alacak; b < 0 -> Renk.Borc; else -> MaterialTheme.colorScheme.onSurfaceVariant })
-                        Soluk(when { b > 0 -> "alacak"; b < 0 -> "borç"; else -> "kapalı" }, boyut = 12.sp)
+                        Soluk(when { b > 0 -> if (k.calisan) "avans" else "alacak"; b < 0 -> if (k.calisan) "ödenecek" else "borç"; else -> "kapalı" }, boyut = 12.sp)
                     }
                 }
             }
@@ -106,24 +117,57 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int) {
     val k = d.kisi(kisiId) ?: run { d.kapat(); return }
     var duzen by remember { mutableStateOf(false) }
     var silSor by remember { mutableStateOf(false) }
+    var gonder by remember { mutableStateOf(false) }
     val b = d.kisiBakiye(k.id)
     val hareketler = d.v.islemler.filter { it.kisiId == k.id }.sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id })
     Column(Modifier.fillMaxSize()) {
         UstCubuk(k.ad, { d.kapat() }) {
-            IconButton({ paylas(hatirlatma(d, k, b)) }) { Icon(Icons.Rounded.Share, "Hatırlat / paylaş") }
+            IconButton({ gonder = true }) { Icon(Icons.Rounded.Share, "PDF / WhatsApp ile gönder") }
             IconButton({ duzen = true }) { Icon(Icons.Rounded.Edit, "Düzenle") }
             IconButton({ silSor = true }) { Icon(Icons.Rounded.DeleteOutline, "Sil", tint = Renk.Gider) }
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 GecisKart(if (b < 0) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF7B267), Color(0xFFE8590C))) else Renk.isGecis) {
-                    Text(when { b > 0 -> "Sana borçlu"; b < 0 -> "Sen borçlusun"; else -> "Hesap kapalı" }, color = Color.White.copy(alpha = 0.85f))
+                    val baslik = if (k.calisan) when { b > 0 -> "Avans fazlası (sana borçlu)"; b < 0 -> "Ödenecek maaş"; else -> "Hesap kapalı" }
+                        else when { b > 0 -> "Sana borçlu"; b < 0 -> "Sen borçlusun"; else -> "Hesap kapalı" }
+                    Text(baslik, color = Color.White.copy(alpha = 0.85f))
                     Text(Para.yaz(kotlin.math.abs(b)), color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp)
-                    val ek = listOf(if (d.isModu) k.tur.ad else "", k.tel, k.not).filter { it.isNotBlank() }
-                    if (ek.isNotEmpty()) Text(ek.joinToString(" · "), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    val ek = if (k.calisan) listOf(if (k.maas > 0) "Maaş ${Para.yaz(k.maas)}" else "", "Bu ay avans ${Para.yaz(d.buAyAvans(k.id))}", k.tel)
+                        else listOf(if (d.isModu) k.tur.ad else "", k.tel, k.not)
+                    if (ek.any { it.isNotBlank() }) Text(ek.filter { it.isNotBlank() }.joinToString(" · "), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
             }
+            // WhatsApp / PDF kısa yolu
             item {
+                Kart(onClick = { gonder = true }, ic = 12.dp, renk = Renk.Gelir.copy(alpha = 0.1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EmojiKutu("📄", Renk.Gelir.copy(alpha = 0.18f), 38.dp); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Ekstre gönder", fontWeight = FontWeight.Bold, color = Renk.Gelir)
+                            Soluk(if (whatsappNo(k.tel) != null) "PDF ya da mesaj olarak doğrudan WhatsApp'tan" else "PDF hazırla, WhatsApp'tan ya da başka yolla gönder", boyut = 12.5.sp)
+                        }
+                    }
+                }
+            }
+            if (k.calisan) item {
+                val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KucukIslem(Modifier.weight(1f), "💸", "Avans ver", Renk.Gider) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa, personel = Personel.AVANS))) }
+                    KucukIslem(Modifier.weight(1f), "✅", "Maaş öde", Renk.Gelir) {
+                        d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa, tutar = (-b).coerceAtLeast(0), personel = Personel.ODEME)))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KucukIslem(Modifier.weight(1f), "🗓️", "Maaş yaz", Renk.Mor) {
+                        d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, tutar = k.maas, not = "${Tarih.ayAdi(Tarih.ayNo(Tarih.bugun()))} maaşı", personel = Personel.MAAS)))
+                    }
+                    KucukIslem(Modifier.weight(1f), "🎁", "Prim / ek", Renk.Borc) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, personel = Personel.PRIM))) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Soluk("Ay sonunda \"Maaş yaz\" ile maaşı hesabına işle; verdiğin avanslar kendiliğinden düşülür, kalanı \"Maaş öde\" ile ödersin.", boyut = 12.5.sp)
+            } else item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
                     KucukIslem(Modifier.weight(1f), "📤", if (d.isModu) "Veresiye sat" else "Verdim", Renk.Alacak) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id))) }
@@ -143,6 +187,7 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int) {
         }
     }
     if (duzen) KisiDuzenPencere(d, k) { duzen = false }
+    if (gonder) GonderPencere(d, k, kapat = { gonder = false }, telefonEkle = { gonder = false; duzen = true })
     if (silSor) AlertDialog(
         onDismissRequest = { silSor = false },
         title = { Text("${k.ad} silinsin mi?") },
@@ -150,15 +195,6 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int) {
         confirmButton = { TextButton({ silSor = false; d.kisiSil(k.id); d.kapat() }) { Text("Sil", color = Renk.Gider) } },
         dismissButton = { TextButton({ silSor = false }) { Text("Vazgeç") } },
     )
-}
-
-private fun hatirlatma(d: UygulamaDurum, k: Kisi, b: Long): String {
-    val kim = d.v.ayar.ad.ifBlank { "" }
-    return when {
-        b > 0 -> "Merhaba ${k.ad}, ${Tarih.noktali(Tarih.bugun())} itibarıyla hesabınızda ${Para.yaz(b, kurusGoster = true)} borç görünmektedir. Uygun olduğunuzda ödemenizi rica ederiz.${if (kim.isNotBlank()) "\n$kim" else ""}"
-        b < 0 -> "Merhaba ${k.ad}, ${Tarih.noktali(Tarih.bugun())} itibarıyla size ${Para.yaz(-b, kurusGoster = true)} borcum görünüyor.${if (kim.isNotBlank()) "\n$kim" else ""}"
-        else -> "Merhaba ${k.ad}, hesabımız kapalıdır, borç/alacak yoktur. Teşekkürler!"
-    }
 }
 
 @Composable
@@ -171,24 +207,117 @@ private fun KucukIslem(modifier: Modifier, emoji: String, ad: String, renk: Colo
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun KisiDuzenPencere(d: UygulamaDurum, k: Kisi?, kapat: () -> Unit) {
+fun KisiDuzenPencere(d: UygulamaDurum, k: Kisi?, varsayilan: KisiTuru? = null, kapat: () -> Unit) {
     var ad by remember { mutableStateOf(k?.ad ?: "") }
     var tel by remember { mutableStateOf(k?.tel ?: "") }
     var not by remember { mutableStateOf(k?.not ?: "") }
-    var tur by remember { mutableStateOf(k?.tur ?: if (d.isModu) KisiTuru.MUSTERI else KisiTuru.DIGER) }
+    var tur by remember { mutableStateOf(k?.tur ?: varsayilan ?: if (d.isModu) KisiTuru.MUSTERI else KisiTuru.DIGER) }
+    var maas by remember { mutableStateOf(Para.duzenle(k?.maas ?: 0)) }
+    val telTemizle = { s: String -> s.filter { c -> c.isDigit() || c in "+ ()-" }.take(20) }
     AlertDialog(
         onDismissRequest = kapat,
-        title = { Text(if (k == null) "Yeni kişi" else "Kişiyi düzenle") },
+        title = { Text(if (k == null) (if (tur == KisiTuru.CALISAN) "Yeni çalışan" else "Yeni kişi") else "Kişiyi düzenle") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(ad, { ad = it.take(40) }, singleLine = true, label = { Text("Ad soyad / firma") })
-                OutlinedTextField(tel, { tel = it.filter { c -> c.isDigit() || c in "+ ()-" }.take(20) }, singleLine = true, label = { Text("Telefon (isteğe bağlı)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                OutlinedTextField(not, { not = it.take(100) }, singleLine = true, label = { Text("Not (isteğe bağlı)") })
-                if (d.isModu) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { KisiTuru.entries.forEach { t -> SecimHap(t.ad, tur == t) { tur = t } } }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(ad, { ad = it.take(40) }, singleLine = true, label = { Text(if (tur == KisiTuru.CALISAN) "Ad soyad" else "Ad soyad / firma") })
+                OutlinedTextField(tel, { tel = telTemizle(it) }, singleLine = true, label = { Text("Telefon (WhatsApp için)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                Text(
+                    "📇 Rehberden seç", Modifier.clip(RoundedCornerShape(50)).clickable {
+                        Cihaz.rehberdenSec { r -> r?.let { (a, t) -> if (ad.isBlank()) ad = a.take(40); tel = telTemizle(t) } }
+                    }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KisiTuru.entries.filter { d.isModu || it == KisiTuru.DIGER || it == KisiTuru.CALISAN || it == tur }.forEach { t -> SecimHap(t.ad, tur == t) { tur = t } }
+                }
+                if (tur == KisiTuru.CALISAN) OutlinedTextField(maas, { maas = it.filter { c -> c.isDigit() || c in ",." }.take(14) }, singleLine = true,
+                    label = { Text("Aylık maaş (isteğe bağlı)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(not, { not = it.take(100) }, singleLine = true, label = { Text(if (tur == KisiTuru.CALISAN) "Görevi / not (isteğe bağlı)" else "Not (isteğe bağlı)") })
             }
         },
-        confirmButton = { TextButton({ if (ad.isNotBlank()) { d.kisiKaydet(Kisi(k?.id ?: 0, ad.trim(), tel.trim(), not.trim(), tur)); kapat() } }) { Text("Kaydet") } },
+        confirmButton = {
+            TextButton({
+                if (ad.isNotBlank()) {
+                    d.kisiKaydet(Kisi(k?.id ?: 0, ad.trim(), tel.trim(), not.trim(), tur, if (tur == KisiTuru.CALISAN) Para.oku(maas) ?: 0 else 0)); kapat()
+                }
+            }) { Text("Kaydet") }
+        },
         dismissButton = { TextButton(kapat) { Text("Vazgeç") } },
     )
+}
+
+/** Dönem seçimi (ekstre) */
+private enum class EkstreDonem(val ad: String) { Hepsi("Tümü"), BuAy("Bu ay"), Son3Ay("Son 3 ay"), BuYil("Bu yıl") }
+
+/** Ekstreyi PDF yapıp WhatsApp'tan (doğrudan kişiye) ya da başka yolla gönderir; ya da yazılı mesaj */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GonderPencere(d: UygulamaDurum, k: Kisi, kapat: () -> Unit, telefonEkle: () -> Unit) {
+    var donem by remember { mutableStateOf(EkstreDonem.Hepsi) }
+    val fotoSayisi = remember(k.id) { d.v.islemler.filter { it.kisiId == k.id && !it.planli }.sumOf { it.fotolar.size } }
+    var fisler by remember { mutableStateOf(fotoSayisi in 1..20) }
+    val no = whatsappNo(k.tel)
+    val wa = remember { Cihaz.whatsappUygulamalari() }
+
+    fun pdf(): String? {
+        val aralik = when (donem) {
+            EkstreDonem.Hepsi -> null
+            EkstreDonem.BuAy -> d.donemAraligi(Donem.BuAy)
+            EkstreDonem.Son3Ay -> d.donemAraligi(Donem.Son3Ay)
+            EkstreDonem.BuYil -> d.donemAraligi(Donem.BuYil)
+        }
+        val ad = "Ekstre_${dosyaAdi(k.ad)}_${Tarih.noktali(Tarih.bugun()).replace(".", "-")}.pdf"
+        val ok = runCatching { Cihaz.pdfYaz(kisiEkstresi(d, k, aralik, fisler && fotoSayisi > 0), ad) }.getOrDefault(false)
+        if (!ok) d.mesaj = "PDF hazırlanamadı"
+        return if (ok) "pdf/$ad" else null
+    }
+
+    AlertDialog(
+        onDismissRequest = kapat,
+        title = { Text("${k.ad} · gönder") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Soluk("Ekstre dönemi", boyut = 13.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EkstreDonem.entries.forEach { p -> SecimHap(p.ad, donem == p) { donem = p } }
+                }
+                if (fotoSayisi > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Fiş fotoğraflarını ekle ($fotoSayisi)", Modifier.weight(1f), fontSize = 14.sp)
+                    androidx.compose.material3.Switch(fisler, { fisler = it })
+                }
+                if (no == null) {
+                    Kart(onClick = telefonEkle, ic = 12.dp, renk = Renk.Borc.copy(alpha = 0.12f)) {
+                        Text("📱 Telefon numarası yok", fontWeight = FontWeight.Bold)
+                        Soluk("WhatsApp'tan doğrudan göndermek için numarasını ekle (rehberden de seçebilirsin).", boyut = 12.5.sp)
+                    }
+                }
+                if (wa.isEmpty()) Soluk("Bu telefonda WhatsApp bulunamadı; PDF'i başka yolla paylaşabilirsin.", boyut = 12.5.sp)
+                wa.forEach { (waAd, paket) ->
+                    GonderDugme("📄", "PDF'i $waAd ile gönder", if (no != null && Cihaz.dogrudanKisiye) "Doğrudan ${k.ad} sohbetine" else "$waAd açılınca kişiyi seç", Renk.Gelir) {
+                        pdf()?.let { Cihaz.dosyaGonder(it, "application/pdf", paket, no); kapat() }
+                    }
+                    if (no != null) GonderDugme("💬", "Mesaj olarak gönder ($waAd)", "Bakiye ve son 5 hareket yazılı olarak", Renk.Alacak) {
+                        Cihaz.whatsappMesaj(no, kisiMesaji(d, k), paket); kapat()
+                    }
+                }
+                GonderDugme("📤", "PDF'i başka yolla paylaş", "E-posta, Drive, yazdır…", MaterialTheme.colorScheme.onSurfaceVariant) {
+                    pdf()?.let { Cihaz.dosyaGonder(it, "application/pdf", null, null); kapat() }
+                }
+            }
+        },
+        confirmButton = { TextButton(kapat) { Text("Kapat") } },
+    )
+}
+
+@Composable
+private fun GonderDugme(emoji: String, baslik: String, alt: String, renk: Color, tik: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(renk.copy(alpha = 0.1f)).clickable(onClick = tik).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 22.sp); Spacer(Modifier.width(10.dp))
+        Column { Text(baslik, fontWeight = FontWeight.Bold, color = renk, fontSize = 14.5.sp); Soluk(alt, boyut = 12.sp) }
+    }
 }

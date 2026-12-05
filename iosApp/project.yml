@@ -27,6 +27,10 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CADisableMinimumFrameDurationOnPhone: true
+        # Fiş / fatura fotoğrafı çekmek için (galeri PHPicker ile: izin gerekmez)
+        NSCameraUsageDescription: "Fiş ve faturaların fotoğrafını çekip işleme eklemek için kullanılır."
+        # WhatsApp kurulu mu (ekstre gönderme düğmesi için)
+        LSApplicationQueriesSchemes: [whatsapp]
         # Apple takip izni penceresindeki açıklama (reklam için zorunlu)
         NSUserTrackingUsageDescription: "Reklamların sana daha uygun olması için kullanılır. İzin vermesen de uygulamanın tamamı ücretsiz çalışır."
         # Google Mobile Ads: AdMob "Hesap Defteri iOS" uygulama kimliği (birim Kopru.swift'te; Debug'da test birimi)

@@ -156,7 +156,10 @@ fun IkinciDugme(metin: String, modifier: Modifier = Modifier, renk: Color = Mate
 @Composable
 fun IslemSatiri(d: UygulamaDurum, i: Islem, tarihGoster: Boolean = false, tik: () -> Unit) {
     val t = d.isaretliTutar(i)
+    // maaş/prim yazımı: kasadan para çıkmaz, çalışana borç yazılır → işaretsiz, mor
+    val hakEdis = i.personel == Personel.MAAS || i.personel == Personel.PRIM
     val renk = when {
+        hakEdis -> Renk.Mor
         i.tur == Tur.TRANSFER -> MaterialTheme.colorScheme.onSurface
         i.tur == Tur.VERDIM && i.hesapId == null -> Renk.Alacak
         i.tur == Tur.ALDIM && i.hesapId == null -> Renk.Borc
@@ -173,12 +176,12 @@ fun IslemSatiri(d: UygulamaDurum, i: Islem, tarihGoster: Boolean = false, tik: (
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(d.islemBaslik(i), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val alt = listOfNotNull(if (tarihGoster) Tarih.goreli(i.gun) else null, d.islemAlt(i).ifBlank { null }).joinToString(" · ")
+            val alt = listOfNotNull(if (i.fotolar.isNotEmpty()) "📎" else null, if (tarihGoster) Tarih.goreli(i.gun) else null, d.islemAlt(i).ifBlank { null }).joinToString(" · ")
             if (alt.isNotBlank()) Soluk(alt, boyut = 12.5.sp, satir = 1)
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            if (i.tur == Tur.TRANSFER) Para.yaz(i.tutar) else Para.yaz(t, isaret = true),
+            if (i.tur == Tur.TRANSFER || hakEdis) Para.yaz(i.tutar) else Para.yaz(t, isaret = true),
             color = renk, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
         )
     }

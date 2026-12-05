@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider: yalnız bu klasörler dışarıya (kamera, WhatsApp) açılabilir -->
+<paths>
+    <files-path name="fisler" path="fisler/" />
+    <files-path name="pdf" path="pdf/" />
+    <cache-path name="kamera" path="kamera/" />
+</paths>
