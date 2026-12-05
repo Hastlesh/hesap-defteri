@@ -1,0 +1,309 @@
+package com.celikgames.hesapdefteri
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun DahaEkrani(d: UygulamaDurum) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Baslik("Daha fazla", Modifier.padding(top = 10.dp), 24.sp)
+        MenuSatiri("🏦", "Hesaplar", "Kasa, banka, kart bakiyeleri") { d.git(Ekran.Hesaplar) }
+        if (d.isModu) MenuSatiri("📦", "Stok / Ürünler", "${d.v.urunler.size} ürün · satışta stok kendiliğinden düşer") { d.git(Ekran.Stok) }
+        MenuSatiri("⏰", "Yaklaşan ödemeler", "${d.yaklasanlar().size} bekleyen ödeme / tahsilat") { d.git(Ekran.Yaklasan) }
+        MenuSatiri("🏷️", "Kategoriler", "Gelir ve gider kategorileri") { d.git(Ekran.Kategoriler) }
+        MenuSatiri("⚙️", "Ayarlar ve yedek", "Kullanım tipi, tema, para birimi, yedekleme") { d.git(Ekran.Ayarlar) }
+        MenuSatiri("⭐", "Uygulamayı puanla", "Beğendiysen mağazada puan ver") { magazaSayfasiAc() }
+        MenuSatiri("📣", "Arkadaşına öner", "Hesap Defteri'ni paylaş") { paylas("Gelir, gider, veresiye ve stok takibi için Hesap Defteri'ni kullanıyorum. Ücretsiz, hesap gerekmiyor.") }
+        Spacer(Modifier.height(4.dp))
+        Soluk("Hesap Defteri · Celik Games\nBilgilerin yalnız bu telefonda saklanır; düzenli yedek almayı unutma.", boyut = 12.5.sp)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MenuSatiri(emoji: String, baslik: String, alt: String, tik: () -> Unit) {
+    Kart(onClick = tik, ic = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EmojiKutu(emoji, MaterialTheme.colorScheme.primaryContainer, 42.dp); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text(baslik, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Soluk(alt, boyut = 12.5.sp) }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/* ============================================================ Hesaplar */
+
+@Composable
+fun HesaplarEkrani(d: UygulamaDurum) {
+    var duzen by remember { mutableStateOf<Hesap?>(null) }
+    var yeni by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        UstCubuk("Hesaplar", { d.kapat() }) { IconButton({ yeni = true }) { Icon(Icons.Rounded.Add, "Hesap ekle") } }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { GecisKart(Renk.anaGecis) { Text("Toplam", color = androidx.compose.ui.graphics.Color.White); Text(Para.yaz(d.toplamBakiye()), color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp) } }
+            items(d.v.hesaplar.filter { !it.arsiv }, key = { it.id }) { h ->
+                Kart(onClick = { duzen = h }, ic = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EmojiKutu(h.tur.emoji, MaterialTheme.colorScheme.primaryContainer); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) { Text(h.ad, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Soluk(h.tur.ad, boyut = 12.5.sp) }
+                        val b = d.bakiye(h)
+                        Text(Para.yaz(b), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = if (b < 0) Renk.Gider else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(4.dp))
+                IkinciDugme("🔁 Hesaplar arası transfer") { d.git(Ekran.IslemDuzen(null, bos(Tur.TRANSFER))) }
+                Spacer(Modifier.height(8.dp))
+                Soluk("Bakiyeyi düzeltmek için hesaba dokun ve \"Açılış bakiyesi\"ni değiştir. Kredi kartı borcu eksi bakiye olarak görünür.", boyut = 12.5.sp)
+            }
+        }
+    }
+    if (yeni) HesapPencere(d, null) { yeni = false }
+    duzen?.let { h -> HesapPencere(d, h) { duzen = null } }
+}
+
+@Composable
+private fun HesapPencere(d: UygulamaDurum, h: Hesap?, kapat: () -> Unit) {
+    var ad by remember { mutableStateOf(h?.ad ?: "") }
+    var tur by remember { mutableStateOf(h?.tur ?: HesapTuru.BANKA) }
+    var bas by remember { mutableStateOf(h?.let { (if (it.baslangic < 0) "-" else "") + Para.duzenle(kotlin.math.abs(it.baslangic)) } ?: "") }
+    AlertDialog(
+        onDismissRequest = kapat,
+        title = { Text(if (h == null) "Yeni hesap" else "Hesabı düzenle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(ad, { ad = it.take(30) }, singleLine = true, label = { Text("Hesap adı") })
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { HesapTuru.entries.forEach { t -> SecimHap("${t.emoji} ${t.ad}", tur == t) { tur = t } } }
+                OutlinedTextField(bas, { bas = it.filter { c -> c.isDigit() || c in ",.-" }.take(14) }, singleLine = true, label = { Text("Açılış bakiyesi") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (h != null) Soluk("Şu anki bakiye: ${Para.yaz(d.bakiye(h))}", boyut = 13.sp)
+            }
+        },
+        confirmButton = {
+            TextButton({
+                if (ad.isBlank()) return@TextButton
+                val eksi = bas.trim().startsWith("-")
+                val b = (Para.oku(bas.replace("-", "")) ?: 0L) * (if (eksi) -1 else 1)
+                d.hesapKaydet(Hesap(h?.id ?: 0, ad.trim(), tur, b)); kapat()
+            }) { Text("Kaydet") }
+        },
+        dismissButton = {
+            Row {
+                if (h != null && d.v.hesaplar.count { !it.arsiv } > 1) TextButton({ d.hesapSil(h.id); kapat() }) { Text("Sil", color = Renk.Gider) }
+                TextButton(kapat) { Text("Vazgeç") }
+            }
+        },
+    )
+}
+
+/* ============================================================ Stok */
+
+@Composable
+fun StokEkrani(d: UygulamaDurum) {
+    var duzen by remember { mutableStateOf<Urun?>(null) }
+    var yeni by remember { mutableStateOf(false) }
+    var ara by remember { mutableStateOf("") }
+    val q = trKucuk(ara.trim())
+    val liste = d.v.urunler.filter { q.isEmpty() || trKucuk(it.ad).contains(q) }.sortedBy { trKucuk(it.ad) }
+    Column(Modifier.fillMaxSize()) {
+        UstCubuk("Stok / Ürünler", { d.kapat() }) { IconButton({ yeni = true }) { Icon(Icons.Rounded.Add, "Ürün ekle") } }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                val deger = d.v.urunler.sumOf { d.stok(it).coerceAtLeast(0) * it.alis / 1000 }
+                Kart { Soluk("Stok değeri (alış fiyatıyla)", boyut = 13.sp); Text(Para.yaz(deger), fontWeight = FontWeight.Black, fontSize = 24.sp) }
+            }
+            item { OutlinedTextField(ara, { ara = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Ürün ara") }) }
+            if (liste.isEmpty()) item { Kart { BosDurum("📦", "Ürün yok", "Sağ üstteki + ile ürün ekle. Satış/gelir kaydederken ürün seçersen stok kendiliğinden düşer, alışta artar.") } }
+            items(liste, key = { it.id }) { u ->
+                val s = d.stok(u)
+                val az = u.kritik > 0 && s <= u.kritik
+                Kart(onClick = { duzen = u }, ic = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(u.ad, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Soluk("Alış ${Para.yaz(u.alis)} · Satış ${Para.yaz(u.satis)}", boyut = 12.5.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${miktarYaz(s)} ${u.birim}", fontWeight = FontWeight.ExtraBold, color = if (az || s < 0) Renk.Gider else MaterialTheme.colorScheme.onSurface)
+                            if (az) Etiket("Azaldı", Renk.Borc)
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+    if (yeni) UrunPencere(d, null) { yeni = false }
+    duzen?.let { u -> UrunPencere(d, u) { duzen = null } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UrunPencere(d: UygulamaDurum, u: Urun?, kapat: () -> Unit) {
+    var ad by remember { mutableStateOf(u?.ad ?: "") }
+    var birim by remember { mutableStateOf(u?.birim ?: "adet") }
+    var alis by remember { mutableStateOf(Para.duzenle(u?.alis ?: 0)) }
+    var satis by remember { mutableStateOf(Para.duzenle(u?.satis ?: 0)) }
+    var stok by remember { mutableStateOf(if (u == null) "" else miktarYaz(d.stok(u))) }
+    var kritik by remember { mutableStateOf(if ((u?.kritik ?: 0) > 0) miktarYaz(u!!.kritik) else "") }
+    AlertDialog(
+        onDismissRequest = kapat,
+        title = { Text(if (u == null) "Yeni ürün" else "Ürünü düzenle") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(ad, { ad = it.take(40) }, singleLine = true, label = { Text("Ürün adı") })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("adet", "kg", "lt", "paket", "kutu", "m").forEach { b -> SecimHap(b, birim == b) { birim = b } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(alis, { alis = it }, Modifier.weight(1f), singleLine = true, label = { Text("Alış fiyatı") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(satis, { satis = it }, Modifier.weight(1f), singleLine = true, label = { Text("Satış fiyatı") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(stok, { stok = it }, Modifier.weight(1f), singleLine = true, label = { Text("Eldeki stok") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(kritik, { kritik = it }, Modifier.weight(1f), singleLine = true, label = { Text("Uyarı sınırı") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                if (ad.isBlank()) return@TextButton
+                val yeniUrun = Urun(u?.id ?: 0, ad.trim(), birim, Para.oku(alis) ?: 0, Para.oku(satis) ?: 0, 0, miktarOku(kritik) ?: 0)
+                // Eldeki stok: açılış stoku, işlemlerden gelen değişim düşülerek ayarlanır
+                val istenen = miktarOku(stok) ?: 0
+                val degisim = if (u == null) 0 else d.stok(u) - u.baslangic
+                d.urunKaydet(yeniUrun.copy(baslangic = istenen - degisim)); kapat()
+            }) { Text("Kaydet") }
+        },
+        dismissButton = {
+            Row {
+                if (u != null) TextButton({ d.urunSil(u.id); kapat() }) { Text("Sil", color = Renk.Gider) }
+                TextButton(kapat) { Text("Vazgeç") }
+            }
+        },
+    )
+}
+
+/* ============================================================ Kategoriler */
+
+private val EMOJILER = listOf("🛒", "💡", "🏠", "🚌", "🍽️", "💊", "📚", "👕", "🎬", "🧸", "📱", "📦", "⛽", "🚚", "📣", "🔧", "🧾", "🏢", "👷", "💼", "💰", "🎁", "🛍️", "🛠️", "🌐", "☕", "🐾", "✈️", "🏋️", "💄", "🎓", "📌")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun KategorilerEkrani(d: UygulamaDurum) {
+    var gelir by remember { mutableStateOf(false) }
+    var yeni by remember { mutableStateOf(false) }
+    var silinecek by remember { mutableStateOf<Kategori?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        UstCubuk("Kategoriler", { d.kapat() }) { IconButton({ yeni = true }) { Icon(Icons.Rounded.Add, "Kategori ekle") } }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecimHap("Gider", !gelir, Renk.Gider) { gelir = false }
+            SecimHap("Gelir", gelir, Renk.Gelir) { gelir = true }
+        }
+        LazyColumn(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(d.v.kategoriler.filter { it.gelir == gelir }, key = { it.id }) { k ->
+                Kart(ic = 10.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EmojiKutu(k.emoji, Renk.kat(k.renk).copy(alpha = 0.16f), 40.dp); Spacer(Modifier.width(12.dp))
+                        Text(k.ad, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Soluk("${d.v.islemler.count { it.kategoriId == k.id }} işlem", boyut = 12.sp)
+                        IconButton({ silinecek = k }) { Icon(Icons.Rounded.DeleteOutline, "Sil", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
+        }
+    }
+    if (yeni) {
+        var ad by remember { mutableStateOf("") }
+        var emoji by remember { mutableStateOf(EMOJILER.first()) }
+        AlertDialog(
+            onDismissRequest = { yeni = false },
+            title = { Text(if (gelir) "Yeni gelir kategorisi" else "Yeni gider kategorisi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(ad, { ad = it.take(24) }, singleLine = true, label = { Text("Ad") })
+                    FlowRow(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        EMOJILER.forEach { e -> SecimHap(e, emoji == e) { emoji = e } }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ if (ad.isNotBlank()) { d.kategoriKaydet(Kategori(0, ad.trim(), emoji, gelir)); yeni = false } }) { Text("Ekle") } },
+            dismissButton = { TextButton({ yeni = false }) { Text("Vazgeç") } },
+        )
+    }
+    silinecek?.let { k ->
+        AlertDialog(
+            onDismissRequest = { silinecek = null },
+            title = { Text("${k.emoji} ${k.ad} silinsin mi?") },
+            text = { Text("Bu kategorideki işlemler silinmez, \"Kategorisiz\" olur.") },
+            confirmButton = { TextButton({ d.kategoriSil(k.id); silinecek = null }) { Text("Sil", color = Renk.Gider) } },
+            dismissButton = { TextButton({ silinecek = null }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+/* ============================================================ Yaklaşan */
+
+@Composable
+fun YaklasanEkrani(d: UygulamaDurum) {
+    val liste = d.yaklasanlar()
+    val bugun = Tarih.bugun()
+    Column(Modifier.fillMaxSize()) {
+        UstCubuk("Yaklaşan ödemeler", { d.kapat() }) { IconButton({ d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(planli = true))) }) { Icon(Icons.Rounded.Add, "Ekle") } }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                val gider = liste.filter { it.tur == Tur.GIDER || (it.tur == Tur.VERDIM && it.hesapId != null) }.sumOf { it.tutar }
+                val gelir = liste.filter { it.tur == Tur.GELIR || (it.tur == Tur.ALDIM && it.hesapId != null) }.sumOf { it.tutar }
+                Kart { Row { OzetSutun(Modifier.weight(1f), "Ödenecek", Para.yaz(gider), Renk.Gider); OzetSutun(Modifier.weight(1f), "Tahsil edilecek", Para.yaz(gelir), Renk.Gelir) } }
+            }
+            if (liste.isEmpty()) item { Kart { BosDurum("⏰", "Bekleyen ödeme yok", "Kira, fatura, taksit ya da vadeli tahsilatları \"Henüz ödenmedi\" işaretleyerek ekle; burada sırayla görünür.") } }
+            items(liste, key = { it.id }) { i ->
+                Kart(ic = 10.dp) {
+                    IslemSatiri(d, i, tarihGoster = true) { d.git(Ekran.IslemDuzen(i)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val fark = i.gun - bugun
+                        Soluk(when { fark < 0 -> "${-fark} gün gecikti"; fark == 0 -> "Bugün"; else -> "$fark gün kaldı" }, Modifier.weight(1f), boyut = 13.sp, renk = if (fark < 0) Renk.Gider else MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton({ d.odendi(i) }) { Text("✓ Ödendi", fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+    }
+}

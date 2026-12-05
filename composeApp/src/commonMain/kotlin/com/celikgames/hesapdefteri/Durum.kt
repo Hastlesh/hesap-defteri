@@ -1,0 +1,261 @@
+package com.celikgames.hesapdefteri
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+enum class Sekme(val ad: String) { Ozet("Özet"), Islemler("İşlemler"), Kisiler("Kişiler"), Rapor("Rapor"), Daha("Daha") }
+
+sealed class Ekran {
+    data object Karsilama : Ekran()
+    data object Ana : Ekran()
+    /** yeni işlem (on: hazır değerler) ya da düzenleme */
+    data class IslemDuzen(val islem: Islem?, val on: Islem? = null) : Ekran() {
+        /** formun yazılmış hâli (başka ekrana gidip dönünce kaybolmasın) */
+        val bellek = mutableMapOf<String, Any>()
+    }
+    data class KisiE(val kisiId: Int) : Ekran()
+    data object Hesaplar : Ekran()
+    data object Stok : Ekran()
+    data object Kategoriler : Ekran()
+    data object Ayarlar : Ekran()
+    data object Yaklasan : Ekran()
+}
+
+/** Rapor dönemi */
+enum class Donem(val ad: String) { BuAy("Bu ay"), GecenAy("Geçen ay"), Son3Ay("Son 3 ay"), BuYil("Bu yıl") }
+
+class UygulamaDurum(private val kapsam: CoroutineScope) {
+    var v by mutableStateOf(Veri())
+        private set
+    var sekme by mutableStateOf(Sekme.Ozet)
+    val yigin = mutableStateListOf<Ekran>()
+    val ekran: Ekran get() = yigin.lastOrNull() ?: Ekran.Ana
+    var mesaj by mutableStateOf<String?>(null)
+    /** İşlemler sekmesinde gösterilen ay */
+    var ay by mutableStateOf(Tarih.ayNo(Tarih.bugun()))
+    var donem by mutableStateOf(Donem.BuAy)
+
+    init {
+        Depo.oku("veri")?.let { s -> runCatching { v = JSON.decodeFromString(Veri.serializer(), s) } }
+        Para.simge = v.ayar.para
+        if (!v.ayar.karsilamaGoruldu) yigin += Ekran.Karsilama
+    }
+
+    val mod get() = v.ayar.mod
+    val isModu get() = v.ayar.mod == Mod.IS
+
+    /* ---------------- gezinme ---------------- */
+
+    fun git(e: Ekran) { yigin += e }
+    fun kapat() { if (yigin.isNotEmpty()) yigin.removeAt(yigin.lastIndex) }
+
+    fun geri(): Boolean {
+        val e = ekran
+        if (e is Ekran.Karsilama) return false
+        if (yigin.isNotEmpty()) { yigin.removeAt(yigin.lastIndex); return true }
+        if (sekme != Sekme.Ozet) { sekme = Sekme.Ozet; return true }
+        return false
+    }
+
+    /* ---------------- kayıt ---------------- */
+
+    private var kayitIsi: Job? = null
+    private fun degistir(f: (Veri) -> Veri) {
+        v = f(v)
+        kayitIsi?.cancel()
+        kayitIsi = kapsam.launch { delay(400); hemenKaydet() }
+    }
+
+    fun hemenKaydet() { Depo.yaz("veri", JSON.encodeToString(Veri.serializer(), v)) }
+
+    private fun yeniId(): Int { val id = v.sonId + 1; v = v.copy(sonId = id); return id }
+
+    /* ---------------- karşılama / ayarlar ---------------- */
+
+    fun basla(mod: Mod, ad: String) {
+        val hesaplar = if (mod == Mod.EV) listOf(Hesap(1, "Cüzdan", HesapTuru.NAKIT), Hesap(2, "Banka", HesapTuru.BANKA))
+        else listOf(Hesap(1, "Kasa", HesapTuru.NAKIT), Hesap(2, "Banka", HesapTuru.BANKA), Hesap(3, "POS / Kart", HesapTuru.BANKA))
+        val kat = varsayilanKategoriler(mod)
+        degistir {
+            it.copy(
+                ayar = it.ayar.copy(karsilamaGoruldu = true, mod = mod, ad = ad.trim()),
+                hesaplar = it.hesaplar.ifEmpty { hesaplar },
+                kategoriler = it.kategoriler.ifEmpty { kat },
+                sonId = maxOf(it.sonId, 100),
+            )
+        }
+        yigin.removeAll { it is Ekran.Karsilama }
+        sekme = Sekme.Ozet
+    }
+
+    fun modDegistir(mod: Mod) {
+        if (mod == v.ayar.mod) return
+        // Yeni modun eksik kategorilerini ekle (eskiler silinmez; işlemler kaybolmaz)
+        val mevcut = v.kategoriler.map { it.ad to it.gelir }.toSet()
+        var id = v.sonId
+        val ek = varsayilanKategoriler(mod).filter { (it.ad to it.gelir) !in mevcut }.map { it.copy(id = ++id) }
+        degistir { it.copy(ayar = it.ayar.copy(mod = mod), kategoriler = it.kategoriler + ek, sonId = id) }
+        mesaj = if (mod == Mod.IS) "İş Yönetimi açıldı: stok ve cari takibi" else "Ev Bütçesi açıldı"
+    }
+
+    fun ayar(f: (Ayarlar) -> Ayarlar) { degistir { it.copy(ayar = f(it.ayar)) }; Para.simge = v.ayar.para }
+
+    /* ---------------- işlemler ---------------- */
+
+    fun islemKaydet(i: Islem) {
+        val yeni = if (i.id == 0) i.copy(id = yeniId()) else i
+        degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != yeni.id } + yeni) }
+        mesaj = if (i.id == 0) "Kaydedildi" else "Güncellendi"
+    }
+
+    fun islemSil(id: Int) { degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != id }) }; mesaj = "Silindi" }
+
+    /** Planlı ödeme gerçekleşti: bugünün tarihiyle bakiyeye işlenir */
+    fun odendi(i: Islem) { islemKaydet(i.copy(planli = false, gun = Tarih.bugun(), dakika = Tarih.simdiDakika())); mesaj = "Ödendi olarak işaretlendi" }
+
+    /* ---------------- hesap / kişi / kategori / ürün ---------------- */
+
+    fun hesapKaydet(h: Hesap) { val y = if (h.id == 0) h.copy(id = yeniId()) else h; degistir { veri -> veri.copy(hesaplar = veri.hesaplar.filter { it.id != y.id } + y) } }
+    fun hesapSil(id: Int): Boolean {
+        if (v.islemler.any { it.hesapId == id || it.hedefHesapId == id }) { degistir { veri -> veri.copy(hesaplar = veri.hesaplar.map { if (it.id == id) it.copy(arsiv = true) else it }) }; mesaj = "Hesapta işlem var: arşive kaldırıldı"; return false }
+        degistir { veri -> veri.copy(hesaplar = veri.hesaplar.filter { it.id != id }) }; return true
+    }
+
+    fun kisiKaydet(k: Kisi): Int { val y = if (k.id == 0) k.copy(id = yeniId()) else k; degistir { veri -> veri.copy(kisiler = veri.kisiler.filter { it.id != y.id } + y) }; return y.id }
+    fun kisiSil(id: Int) {
+        degistir { veri -> veri.copy(kisiler = veri.kisiler.filter { it.id != id }, islemler = veri.islemler.filter { it.kisiId != id || (it.tur != Tur.VERDIM && it.tur != Tur.ALDIM) }.map { if (it.kisiId == id) it.copy(kisiId = null) else it }) }
+        mesaj = "Kişi ve hesap hareketleri silindi"
+    }
+
+    fun kategoriKaydet(k: Kategori) { val y = if (k.id == 0) k.copy(id = yeniId(), renk = (v.sonId) % 8) else k; degistir { veri -> veri.copy(kategoriler = veri.kategoriler.filter { it.id != y.id } + y) } }
+    fun kategoriSil(id: Int) { degistir { veri -> veri.copy(kategoriler = veri.kategoriler.filter { it.id != id }, islemler = veri.islemler.map { if (it.kategoriId == id) it.copy(kategoriId = null) else it }) } }
+
+    fun urunKaydet(u: Urun) { val y = if (u.id == 0) u.copy(id = yeniId()) else u; degistir { veri -> veri.copy(urunler = veri.urunler.filter { it.id != y.id } + y) } }
+    fun urunSil(id: Int) { degistir { veri -> veri.copy(urunler = veri.urunler.filter { it.id != id }) } }
+
+    /* ---------------- yedek ---------------- */
+
+    fun yedekMetni(): String = JSON.encodeToString(Veri.serializer(), v)
+    fun yedektenYukle(metin: String): Boolean {
+        val y = runCatching { JSON.decodeFromString(Veri.serializer(), metin.trim()) }.getOrNull() ?: return false
+        if (!y.ayar.karsilamaGoruldu) return false
+        degistir { y }; Para.simge = v.ayar.para; mesaj = "Yedek yüklendi: ${y.islemler.size} işlem"; return true
+    }
+
+    fun sifirla() { v = Veri(); hemenKaydet(); yigin.clear(); yigin += Ekran.Karsilama; sekme = Sekme.Ozet }
+
+    /* ================================================================ hesaplamalar */
+
+    fun hesap(id: Int?) = v.hesaplar.firstOrNull { it.id == id }
+    fun kategori(id: Int?) = v.kategoriler.firstOrNull { it.id == id }
+    fun kisi(id: Int?) = v.kisiler.firstOrNull { it.id == id }
+    fun urun(id: Int?) = v.urunler.firstOrNull { it.id == id }
+
+    private val gercek get() = v.islemler.filter { !it.planli }
+
+    /** Hesap bakiyesi (kuruş) */
+    fun bakiye(h: Hesap): Long {
+        var b = h.baslangic
+        for (i in gercek) {
+            when (i.tur) {
+                Tur.GELIR, Tur.ALDIM -> if (i.hesapId == h.id) b += i.tutar
+                Tur.GIDER, Tur.VERDIM -> if (i.hesapId == h.id) b -= i.tutar
+                Tur.TRANSFER -> { if (i.hesapId == h.id) b -= i.tutar; if (i.hedefHesapId == h.id) b += i.tutar }
+            }
+        }
+        return b
+    }
+
+    fun toplamBakiye(): Long = v.hesaplar.filter { !it.arsiv }.sumOf { bakiye(it) }
+
+    /** Kişi bakiyesi: + = bana borçlu (alacağım), - = ben borçluyum */
+    fun kisiBakiye(id: Int): Long = gercek.filter { it.kisiId == id }.sumOf {
+        when (it.tur) { Tur.VERDIM -> it.tutar; Tur.ALDIM -> -it.tutar; else -> 0L }
+    }
+
+    fun toplamAlacak(): Long = v.kisiler.sumOf { kisiBakiye(it.id).coerceAtLeast(0) }
+    fun toplamBorc(): Long = v.kisiler.sumOf { (-kisiBakiye(it.id)).coerceAtLeast(0) }
+
+    /** Ürün stok miktarı (×1000): satış (GELIR/VERDIM) düşer, alış (GIDER/ALDIM) artırır */
+    fun stok(u: Urun): Long {
+        var m = u.baslangic
+        for (i in gercek) for (k in i.kalemler) if (k.urunId == u.id) {
+            when (i.tur) { Tur.GELIR, Tur.VERDIM -> m -= k.miktar; Tur.GIDER, Tur.ALDIM -> m += k.miktar; else -> {} }
+        }
+        return m
+    }
+
+    fun ayIslemleri(ay: Int): List<Islem> {
+        val b = Tarih.ayBasi(ay); val s = Tarih.aySonu(ay)
+        return v.islemler.filter { !it.planli && it.gun in b..s }.sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id })
+    }
+
+    fun donemAraligi(d: Donem): IntRange {
+        val bugun = Tarih.bugun(); val ay = Tarih.ayNo(bugun)
+        return when (d) {
+            Donem.BuAy -> Tarih.ayBasi(ay)..Tarih.aySonu(ay)
+            Donem.GecenAy -> Tarih.ayBasi(ay - 1)..Tarih.aySonu(ay - 1)
+            Donem.Son3Ay -> Tarih.ayBasi(ay - 2)..Tarih.aySonu(ay)
+            Donem.BuYil -> Tarih.ayBasi(ay - ay % 12)..Tarih.aySonu(ay - ay % 12 + 11)
+        }
+    }
+
+    fun aralikIslemleri(r: IntRange) = gercek.filter { it.gun in r }
+
+    /** Gelir/gider toplamı. İş modunda veresiye satış (VERDIM, hesapsız) satış sayılır, veresiye alış (ALDIM, hesapsız) gider sayılır. */
+    fun gelirGider(liste: List<Islem>): Pair<Long, Long> {
+        var g = 0L; var c = 0L
+        for (i in liste) when (i.tur) {
+            Tur.GELIR -> g += i.tutar
+            Tur.GIDER -> c += i.tutar
+            Tur.VERDIM -> if (isModu && i.hesapId == null) g += i.tutar
+            Tur.ALDIM -> if (isModu && i.hesapId == null) c += i.tutar
+            Tur.TRANSFER -> {}
+        }
+        return g to c
+    }
+
+    /** Yaklaşan ödemeler/tahsilatlar (planlı), tarihe göre */
+    fun yaklasanlar(): List<Islem> = v.islemler.filter { it.planli }.sortedBy { it.gun }
+
+    /** İşlemin ekranda görünen başlığı */
+    fun islemBaslik(i: Islem): String = when (i.tur) {
+        Tur.TRANSFER -> "${hesap(i.hesapId)?.ad ?: "?"} → ${hesap(i.hedefHesapId)?.ad ?: "?"}"
+        Tur.VERDIM, Tur.ALDIM -> kisi(i.kisiId)?.ad ?: "Kişi"
+        else -> kategori(i.kategoriId)?.ad ?: if (i.tur == Tur.GELIR) "Gelir" else "Gider"
+    }
+
+    fun islemEmoji(i: Islem): String = when (i.tur) {
+        Tur.TRANSFER -> "🔁"
+        Tur.VERDIM -> "📤"
+        Tur.ALDIM -> "📥"
+        else -> kategori(i.kategoriId)?.emoji ?: if (i.tur == Tur.GELIR) "➕" else "➖"
+    }
+
+    /** Alt satır: tür açıklaması + not */
+    fun islemAlt(i: Islem): String {
+        val tur = when (i.tur) {
+            Tur.VERDIM -> if (i.hesapId == null) (if (isModu) "Veresiye satış" else "Verdim") else (if (isModu) "Ödeme yaptım" else "Borç verdim")
+            Tur.ALDIM -> if (i.hesapId == null) (if (isModu) "Veresiye alış" else "Aldım") else (if (isModu) "Tahsilat" else "Borç aldım / geri aldım")
+            Tur.TRANSFER -> "Transfer"
+            else -> hesap(i.hesapId)?.ad ?: ""
+        }
+        val urun = if (i.kalemler.isNotEmpty()) i.kalemler.joinToString(", ") { "${miktarYaz(it.miktar)} ${urun(it.urunId)?.ad ?: "?"}" } else ""
+        return listOf(tur, urun, i.not).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    /** Hesaba etkisi: + giriş, - çıkış, 0 = yalnız kişi hesabı (veresiye) */
+    fun isaretliTutar(i: Islem): Long = when (i.tur) {
+        Tur.GELIR -> i.tutar
+        Tur.GIDER -> -i.tutar
+        Tur.ALDIM -> if (i.hesapId != null) i.tutar else -i.tutar
+        Tur.VERDIM -> if (i.hesapId != null) -i.tutar else i.tutar
+        Tur.TRANSFER -> 0
+    }
+}

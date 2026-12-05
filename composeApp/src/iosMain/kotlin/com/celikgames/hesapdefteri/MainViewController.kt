@@ -1,0 +1,37 @@
+﻿package com.celikgames.hesapdefteri
+
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.ComposeUIViewController
+import platform.Foundation.NSProcessInfo
+
+/** iOS uygulamasının giriş noktası (iosApp/Sources/HesapDefteriApp.swift). kopru: Swift'teki iPhone kütüphaneleri köprüsü. */
+fun MainViewController(kopru: IosKopru?) = ComposeUIViewController {
+    IosAyar.kopru = kopru
+    val kapsam = rememberCoroutineScope()
+    val durum = remember {
+        gosterimHazirla()
+        UygulamaDurum(kapsam).also { d ->
+            when (ortam("HESAP_EKRAN")) {
+                "islemler" -> d.sekme = Sekme.Islemler
+                "kisiler" -> d.sekme = Sekme.Kisiler
+                "rapor" -> d.sekme = Sekme.Rapor
+                "stok" -> d.git(Ekran.Stok)
+                "karsilama" -> d.git(Ekran.Karsilama)
+            }
+        }
+    }
+    App(durum)
+}
+
+/**
+ * Gösterim modu — YALNIZ simülatör testinde (CI: SIMCTL_CHILD_* ortam değişkenleri). Normal açılışta bu değişkenler yoktur.
+ *  HESAP_ORNEK=ev|is → örnek veri · HESAP_TEMA=koyu · HESAP_EKRAN=islemler|kisiler|rapor|stok|karsilama
+ */
+private fun ortam(ad: String): String? = NSProcessInfo.processInfo.environment[ad] as? String
+
+private fun gosterimHazirla() {
+    val o = ortam("HESAP_ORNEK") ?: return
+    val v = Ornek.veri(if (o == "is") Mod.IS else Mod.EV, ortam("HESAP_TEMA") ?: "")
+    Depo.yaz("veri", JSON.encodeToString(Veri.serializer(), v))
+}
