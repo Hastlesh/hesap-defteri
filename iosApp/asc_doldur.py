@@ -29,6 +29,8 @@ YENİ
 • Çalışanlar: avans ver, maaşı yaz, prim ekle, kalan maaşı öde. Ay sonunda avanslar düşülmüş net tutarı gör; tüm çalışanların maaşını tek dokunuşla işle.
 • PDF ekstre: müşterinin, tedarikçinin ya da çalışanın hesap dökümünü tarih, borç, alacak ve bakiyeyle düzgün bir PDF olarak hazırla; istersen fişleri de ekle.
 • WhatsApp'tan gönder: ekstreyi ya da bakiye mesajını kişinin WhatsApp sohbetine gönder. Kişiyi rehberden seç.
+• Birimli hesap: kilo, gram, metre, cm, litre ya da adetle aldığın malın birim fiyatını ve miktarını yaz, tutar kendiliğinden çıksın. 750 gram yazsan da kilo fiyatından hesaplar; indirim ve KDV ekle.
+• Fiyat geçmişi: tedarikçiden aldığın her ürünün son fiyatını ve zam oranını gör, "Tekrar al" ile tek dokunuşla yeniden yaz.
 
 ÖZELLİKLER
 • Gelir, gider ve hesaplar arası transfer: nakit, banka, kredi kartı ayrı ayrı.
