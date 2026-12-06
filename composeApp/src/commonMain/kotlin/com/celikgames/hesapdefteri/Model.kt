@@ -55,10 +55,47 @@ data class Urun(
     val kritik: Long = 0,
 )
 
-/** Satış/alış satırı: miktar ×1000, birim fiyat kuruş */
+/**
+ * Satış/alış satırı: miktar ×1000, birim fiyat kuruş.
+ * urunId = 0 → stokta olmayan serbest kalem (ad yazılır: "Un", "Kumaş"…).
+ * birim: miktarın birimi · fiyatBirim: fiyatın birimi (ör. 750 g alındı, fiyat 1 kg için). Boşsa ürünün birimi / aynı birim.
+ */
 @Serializable
-data class Kalem(val urunId: Int, val miktar: Long, val fiyat: Long) {
-    val tutar: Long get() = miktar * fiyat / 1000
+data class Kalem(
+    val urunId: Int, val miktar: Long, val fiyat: Long,
+    val ad: String = "", val birim: String = "", val fiyatBirim: String = "",
+) {
+    /** miktar, fiyat biriminde (×1000): 750 g, fiyat kg ise → 750 (0,75 kg) */
+    val olcuMiktar: Long get() = kotlin.math.round(miktar * Birimler.carpan(birim, fiyatBirim)).toLong()
+    val tutar: Long get() = kotlin.math.round(miktar / 1000.0 * Birimler.carpan(birim, fiyatBirim) * fiyat).toLong()
+}
+
+/** Ölçü birimleri: aynı ailedekiler birbirine çevrilir (kg ↔ g, m ↔ cm ↔ mm, lt ↔ ml) */
+object Birimler {
+    /** fiyat için seçilebilen birimler (sırasıyla ekranda) */
+    val liste = listOf("kg", "adet", "g", "lt", "m", "cm", "m²", "paket", "koli", "kutu", "ton", "ml", "mm", "saat", "gün")
+    private val aile = mapOf(
+        "ton" to ("a" to 1000.0), "kg" to ("a" to 1.0), "g" to ("a" to 0.001),
+        "lt" to ("h" to 1.0), "ml" to ("h" to 0.001),
+        "m" to ("u" to 1.0), "cm" to ("u" to 0.01), "mm" to ("u" to 0.001),
+    )
+    /** Aynı ailedeki birimler (miktar birimi seçimi için): kg → [kg, g, ton] */
+    fun kardesler(b: String): List<String> {
+        val a = aile[b]?.first ?: return listOf(b)
+        return listOf(b) + aile.filter { it.value.first == a && it.key != b }.keys.sortedBy { k -> if (k == "ton") 1 else 0 }
+    }
+    /** miktar birimindeki 1 birim, fiyat biriminde kaç eder (g → kg: 0,001) */
+    fun carpan(miktarB: String, fiyatB: String): Double {
+        if (miktarB.isEmpty() || fiyatB.isEmpty() || miktarB == fiyatB) return 1.0
+        val m = aile[miktarB] ?: return 1.0; val f = aile[fiyatB] ?: return 1.0
+        return if (m.first == f.first) m.second / f.second else 1.0
+    }
+    /** "kg fiyatı", "metre fiyatı" … */
+    fun fiyatEtiketi(b: String): String = when (b) {
+        "adet" -> "Adet fiyatı"; "saat" -> "Saatlik ücret"; "gün" -> "Günlük ücret"
+        "m" -> "1 metre fiyatı"; "lt" -> "1 litre fiyatı"; "kg" -> "1 kilo fiyatı"; "g" -> "1 gram fiyatı"
+        else -> "1 $b fiyatı"
+    }
 }
 
 @Serializable
@@ -83,7 +120,17 @@ data class Islem(
     val fotolar: List<String> = emptyList(),
     /** çalışan hareketi etiketi (avans, maaş…) */
     val personel: Personel? = null,
+    /** kalemli işlemde: ara toplamdan düşülen indirim (kuruş) */
+    val indirim: Long = 0,
+    /** kalemli işlemde: eklenen KDV yüzdesi (0 = yok) */
+    val kdv: Int = 0,
 )
+
+/** Kalemli tutar: ara toplam − indirim, üstüne KDV */
+fun kalemliTutar(ara: Long, indirim: Long, kdv: Int): Long {
+    val net = (ara - indirim).coerceAtLeast(0)
+    return net + kotlin.math.round(net * kdv / 100.0).toLong()
+}
 
 @Serializable
 data class Ayarlar(

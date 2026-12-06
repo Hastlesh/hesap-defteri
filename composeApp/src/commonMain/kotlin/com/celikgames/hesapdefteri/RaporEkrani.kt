@@ -79,13 +79,18 @@ fun RaporEkrani(d: UygulamaDurum) {
 
         // İş: en çok satan ürünler + en çok alacak
         if (d.isModu) {
-            val satis = liste.filter { it.tur == Tur.GELIR || it.tur == Tur.VERDIM }.flatMap { it.kalemler }.groupBy { it.urunId }
-                .map { (id, k) -> Triple(d.urun(id)?.ad ?: "?", k.sumOf { it.miktar }, k.sumOf { it.tutar }) }.sortedByDescending { it.third }.take(8)
-            if (satis.isNotEmpty()) {
-                BolumBaslik("En çok satan ürünler")
-                Kart {
-                    val enCok = satis.maxOf { it.third }.coerceAtLeast(1)
-                    satis.forEach { (ad, m, t) -> OranSatiri(ad, "${miktarYaz(m)} adet/birim", Para.yaz(t), t.toFloat() / enCok, Renk.Alacak) }
+            fun urunToplam(alis: Boolean) = liste.filter { it.personel == null && (if (alis) it.tur == Tur.GIDER || it.tur == Tur.ALDIM else it.tur == Tur.GELIR || it.tur == Tur.VERDIM) }
+                .flatMap { it.kalemler }.groupBy { trKucuk(d.kalemAdi(it)) + "|" + d.fiyatBirimi(it) }
+                .map { (_, k) -> Triple(d.kalemAdi(k.first()), "${miktarYaz(k.sumOf { it.olcuMiktar })} ${d.fiyatBirimi(k.first())}", k.sumOf { it.tutar }) }
+                .sortedByDescending { it.third }.take(8)
+            listOf(false to "En çok satan ürünler", true to "En çok alınan mal / malzeme").forEach { (alis, baslik) ->
+                val l = urunToplam(alis)
+                if (l.isNotEmpty()) {
+                    BolumBaslik(baslik)
+                    Kart {
+                        val enCok = l.maxOf { it.third }.coerceAtLeast(1)
+                        l.forEach { (ad, m, t) -> OranSatiri(ad, m, Para.yaz(t), t.toFloat() / enCok, if (alis) Renk.Borc else Renk.Alacak) }
+                    }
                 }
             }
             val alacaklilar = d.v.kisiler.map { it to d.kisiBakiye(it.id) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(5)

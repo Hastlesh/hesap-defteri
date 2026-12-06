@@ -19,6 +19,9 @@
 - fotolar: fiş/fatura fotoğrafları, uygulama klasöründe "fisler/f<ms>.jpg" (en fazla 1600 px). İşlem/kişi silinince dosya da silinir; açılışta sahipsiz dosyalar temizlenir. JSON yedeğe fotoğraf GİRMEZ.
 - Çalışan: KisiTuru.CALISAN + Kisi.maas. Islem.personel: AVANS/ODEME (VERDIM, hesaptan çıkar) · MAAS/PRIM (ALDIM, hesapsız, gider sayılır).
   Bakiye − = ödenecek maaş, + = avans fazlası. "Bu ayın maaşlarını yaz" o ay MAAS'ı olmayanlara tek seferde yazar.
+- Birimli hesap (KalemHesap.kt): Kalem.urunId=0 → serbest kalem (ad yazılır). fiyatBirim = fiyatın birimi (kg, m, adet…), birim = miktarın birimi;
+  aynı ailede çevrilir (Birimler: ton/kg/g, lt/ml, m/cm/mm). tutar = miktar × çarpan × fiyat. Islem.indirim (kuruş) + Islem.kdv (%) → kalemliTutar.
+  Önceki kalemlerden öneri + "son alış fiyatı ▲/▼"; kişi ekranında "Aldığın ürünler" (son fiyat, değişim, Tekrar al). Tedarikçide "Mal aldım" boş satırla açılır.
 
 ## PDF ekstre ve WhatsApp (Pdf.kt, Cihaz)
 - Yerleşim ortak kodda (PdfOp listesi, A4 punto); çizim Android'de PdfDocument, iPhone'da Kopru.swift (JSON → UIGraphicsPDFRenderer).

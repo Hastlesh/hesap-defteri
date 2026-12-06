@@ -176,8 +176,23 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
-                    KucukIslem(Modifier.weight(1f), "📥", if (d.isModu) "Veresiye al" else "Aldım", Renk.Borc) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id))) }
+                    KucukIslem(Modifier.weight(1f), "📥", if (k.tur == KisiTuru.TEDARIKCI) "Mal aldım" else if (d.isModu) "Veresiye al" else "Aldım", Renk.Borc) {
+                        // tedarikçiden alışta birimli hesap satırı hazır açılır (kg × fiyat…)
+                        val on = bos(Tur.ALDIM).copy(kisiId = k.id)
+                        d.git(Ekran.IslemDuzen(null, if (k.tur == KisiTuru.TEDARIKCI) on.copy(kalemler = listOf(bosKalem(d, k.id))) else on))
+                    }
                     KucukIslem(Modifier.weight(1f), "💸", if (d.isModu) "Ödeme yap" else "Ödedim", Renk.Gider) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa))) }
+                }
+            }
+            // Bu kişiden alınan / verilen ürünler: son fiyat, fiyat değişimi, toplam miktar
+            if (!k.calisan) {
+                val alinan = d.kisiUrunleri(k.id, true)
+                val verilen = d.kisiUrunleri(k.id, false)
+                listOf(true to alinan, false to verilen).sortedBy { if (k.tur == KisiTuru.TEDARIKCI) !it.first else it.first }.forEach { (alis, liste) ->
+                    if (liste.isNotEmpty()) {
+                        item { BolumBaslik(if (alis) "Aldığın ürünler (${liste.size})" else "Verdiğin / sattığın ürünler (${liste.size})") }
+                        item { Kart(ic = 8.dp) { liste.take(12).forEach { UrunOzetSatiri(d, k, it, alis) } } }
+                    }
                 }
             }
             item { BolumBaslik("Hareketler (${hareketler.size})") }

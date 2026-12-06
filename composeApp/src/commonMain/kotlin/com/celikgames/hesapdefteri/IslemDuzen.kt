@@ -80,7 +80,9 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     var kisiId by e.tut("kisiId") { mutableStateOf(ilk.kisiId) }
     var not by e.tut("not") { mutableStateOf(ilk.not) }
     var planli by e.tut("planli") { mutableStateOf(ilk.planli) }
-    val kalemler = e.tut("kalemler") { mutableStateListOf<Kalem>().apply { addAll(ilk.kalemler) } }
+    val formlar = e.tut("kalemler") { mutableStateListOf<KalemForm>().apply { addAll(ilk.kalemler.map { KalemForm.den(d, it) }) } }
+    var indirimMetin by e.tut("indirim") { mutableStateOf(Para.duzenle(ilk.indirim)) }
+    var kdv by e.tut("kdv") { mutableStateOf(ilk.kdv) }
     val fotolar = e.tut("fotolar") { mutableStateListOf<String>().apply { addAll(ilk.fotolar) } }
     /** çalışan hareketi (avans, maaş…): tür sabit, açıklamalar ona göre */
     val personel = ilk.personel
@@ -92,12 +94,21 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     var hata by remember { mutableStateOf<String?>(null) }
 
     val renk = turRengi(tur)
-    val kalemToplam = kalemler.sumOf { it.tutar }
-    val urunlu = d.isModu && tur != Tur.TRANSFER && d.v.urunler.isNotEmpty() && personel == null
+    val urunlu = tur != Tur.TRANSFER && personel == null
+    val alis = tur == Tur.GIDER || tur == Tur.ALDIM
+    val kalemler = if (urunlu) formlar.mapNotNull { it.kalem() } else emptyList()
+    val kalemli = kalemler.isNotEmpty()
+    /** satır açıksa tutar satırlardan hesaplanır (elle tutar kutusu gizlenir) */
+    val satirli = urunlu && formlar.isNotEmpty()
+    val araToplam = kalemler.sumOf { it.tutar }
+    val kalemToplam = kalemliTutar(araToplam, Para.oku(indirimMetin) ?: 0L, kdv)
+    /** yeni satırın birimi: bu kişiden son alınanın birimi, yoksa kg */
+    fun yeniForm() = KalemForm(birim = d.kalemGecmisi(alis, kisiId).firstOrNull { it.second.urunId == 0 }?.second?.let { d.fiyatBirimi(it) } ?: "kg")
 
     fun kaydet() {
-        val tutar = if (kalemler.isNotEmpty()) kalemToplam else Para.oku(tutarMetin)
+        val tutar = if (satirli) kalemToplam else Para.oku(tutarMetin)
         hata = when {
+            satirli && (!kalemli || formlar.any { !it.bos && it.kalem() == null }) -> "Satırın fiyatını ve miktarını yaz (ya da satırı ✕ ile sil)"
             tutar == null || tutar <= 0 -> "Tutarı yaz"
             tur == Tur.TRANSFER && (hesapId == null || hedefId == null || hesapId == hedefId) -> "Transfer için iki farklı hesap seç"
             (tur == Tur.GELIR || tur == Tur.GIDER) && hesapId == null -> "Hesap seç"
@@ -112,8 +123,9 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 hesapId = if (maasYazimi) null else hesapId, hedefHesapId = if (tur == Tur.TRANSFER) hedefId else null,
                 kategoriId = if (tur == Tur.GELIR || tur == Tur.GIDER) kategoriId else null,
                 kisiId = if (tur == Tur.TRANSFER) null else kisiId, not = not.trim(), planli = planli && tur != Tur.TRANSFER && personel == null,
-                kalemler = if (tur == Tur.TRANSFER) emptyList() else kalemler.toList(),
+                kalemler = kalemler,
                 fotolar = fotolar.toList(), personel = personel,
+                indirim = if (kalemli) Para.oku(indirimMetin) ?: 0L else 0, kdv = if (kalemli) kdv else 0,
             ),
         )
         d.kapat()
@@ -145,7 +157,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             Soluk(personel?.let { personelAciklama(it) } ?: turAciklama(d, tur, hesapId), boyut = 13.sp)
 
             // Tutar
-            if (kalemler.isEmpty()) {
+            if (!satirli) {
                 OutlinedTextField(
                     tutarMetin, { s -> tutarMetin = s.filter { it.isDigit() || it == ',' || it == '.' }.take(14) },
                     Modifier.fillMaxWidth(), singleLine = true,
@@ -155,31 +167,44 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 )
             } else {
                 Kart(renk = renk.copy(alpha = 0.1f)) {
-                    Soluk("Tutar (ürünlerden)", boyut = 13.sp)
-                    Text(Para.yaz(kalemToplam), color = renk, fontWeight = FontWeight.Black, fontSize = 28.sp)
+                    Soluk(if ((Para.oku(indirimMetin) ?: 0L) > 0 || kdv > 0) "Toplam (indirim / KDV dahil)" else if (kalemli) "Tutar (kendiliğinden hesaplandı)" else "Tutar: aşağıya fiyat ve miktarı yaz", boyut = 13.sp)
+                    Text(Para.yaz(kalemToplam, kurusGoster = kalemToplam % 100 != 0L), color = renk, fontWeight = FontWeight.Black, fontSize = 28.sp)
                 }
             }
 
-            // Ürünler (İş modu)
+            // Birimli hesap: kg / gram / metre / adet… fiyat × miktar = tutar
             if (urunlu) {
-                BolumBaslik("Ürünler", "+ Ürün ekle") { urunSec = true }
-                kalemler.forEachIndexed { idx, k ->
-                    val u = d.urun(k.urunId)
-                    Kart(ic = 10.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(u?.ad ?: "?", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                            Text(Para.yaz(k.tutar), fontWeight = FontWeight.Bold)
-                            IconButton({ kalemler.removeAt(idx) }) { Icon(Icons.Rounded.Close, "Çıkar") }
+                val stoklu = d.isModu && d.v.urunler.isNotEmpty()
+                if (formlar.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Kart(Modifier.weight(1f), onClick = { formlar += yeniForm() }, ic = 12.dp, renk = renk.copy(alpha = 0.07f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                EmojiKutu("🧮", renk.copy(alpha = 0.15f), 36.dp); Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Birimli hesapla", fontWeight = FontWeight.Bold, color = renk)
+                                    Soluk("kg, gram, metre, adet… fiyat × miktar", boyut = 12.sp)
+                                }
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            var m by remember(k) { mutableStateOf(miktarYaz(k.miktar)) }
-                            var f by remember(k) { mutableStateOf(Para.duzenle(k.fiyat)) }
-                            OutlinedTextField(m, { s -> m = s; miktarOku(s)?.let { kalemler[idx] = k.copy(miktar = it) } }, Modifier.weight(1f), singleLine = true,
-                                label = { Text("Miktar (${u?.birim ?: ""})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                            OutlinedTextField(f, { s -> f = s; Para.oku(s)?.let { kalemler[idx] = k.copy(fiyat = it) } }, Modifier.weight(1f), singleLine = true,
-                                label = { Text("Birim fiyat") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        if (stoklu) Kart(Modifier.weight(0.62f), onClick = { urunSec = true }, ic = 12.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                EmojiKutu("📦", MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), 36.dp); Spacer(Modifier.width(8.dp))
+                                Text("Stoktan", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
+                } else {
+                    BolumBaslik(if (alis) "Alınanlar" else "Verilenler / satılanlar")
+                    formlar.forEachIndexed { idx, f ->
+                        androidx.compose.runtime.key(f) {
+                            KalemKart(d, f, alis, kisiId, islem?.id, renk) { formlar.removeAt(idx) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecimHap("+ Satır ekle", false, renk) { formlar += yeniForm() }
+                        if (stoklu) SecimHap("📦 Stoktan ürün", false, renk) { urunSec = true }
+                    }
+                    if (kalemli) KalemToplamKart(d, araToplam, indirimMetin, { indirimMetin = it }, kdv, { kdv = it }, renk)
                 }
             }
 
@@ -273,7 +298,8 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     if (kisiSec) KisiSecici(d, onKapat = { kisiSec = false }) { kisiId = it; kisiSec = false }
     if (urunSec) UrunSecici(d, onKapat = { urunSec = false }) { u ->
         val satis = tur == Tur.GELIR || tur == Tur.VERDIM
-        kalemler += Kalem(u.id, 1000, if (satis) u.satis else u.alis)
+        formlar.removeAll { it.bos }
+        formlar += KalemForm(u.id, "", u.birim, u.birim, "1", Para.duzenle(if (satis) u.satis else u.alis))
         if (tur == Tur.GELIR && kategoriId == null) kategoriId = d.v.kategoriler.firstOrNull { it.gelir }?.id
         urunSec = false
     }

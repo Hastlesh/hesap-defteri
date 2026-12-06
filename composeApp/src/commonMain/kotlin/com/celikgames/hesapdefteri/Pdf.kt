@@ -143,10 +143,23 @@ fun kisiEkstresi(d: UygulamaDurum, k: Kisi, aralik: IntRange?, fisler: Boolean):
     for (i in liste) {
         bakiye += etki(i)
         val aciklama = buildString {
-            append(d.islemAlt(i).ifBlank { if (i.tur == Tur.VERDIM) "Verilen" else "Alınan" })
+            append(d.islemAlt(i, kalemsiz = true).ifBlank { if (i.tur == Tur.VERDIM) "Verilen" else "Alınan" })
             fisNo[i.id]?.let { append("  [Fiş $it]") }
         }
         satir(Tarih.noktali(i.gun), aciklama, if (i.tur == Tur.VERDIM) i.tutar else null, if (i.tur == Tur.ALDIM) i.tutar else null, bakiye)
+        // kalem ayrıntısı: "• Un: 25 kg × 30 ₺/kg = 750 ₺"
+        val zebra = (sira - 1) % 2 == 1
+        val ekler = i.kalemler.map { "• ${d.kalemAdi(it)}: ${d.kalemHesap(it)}" } +
+            listOfNotNull(
+                if (i.indirim > 0) "İndirim: −${Para.yaz(i.indirim, kurusGoster = true)}" else null,
+                if (i.kdv > 0) "KDV %${i.kdv} dahil" else null,
+            ).let { if (it.isEmpty() || i.kalemler.isEmpty()) emptyList() else listOf("  " + it.joinToString(" · ")) }
+        for (s in ekler) {
+            if (y + 14f > ALT_SINIR) { c.yeniSayfa(); y = KENAR; tabloBasligi(y); y += 26f }
+            if (zebra) c.kutu(KENAR, y - 2f, GEN - 2 * KENAR, 14f, ZEBRA)
+            c.yazi(xAciklama + 8f, y, s, 8f, false, SOLUK, gen = xBorc - 72f - xAciklama - 8f)
+            y += 14f
+        }
     }
     if (liste.isEmpty()) satir("", "Bu dönemde hareket yok", null, null, bakiye)
     // Toplam

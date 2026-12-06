@@ -34,6 +34,15 @@ fun main(args: Array<String>) {
         "18_calisan" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(154)) }),
         "19_avans" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = 154, hesapId = 1, personel = Personel.AVANS))) }),
         "20_fisli_islem" to (fisliVeri() to { d -> fisResmiYaz(); d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 1, tutar = 1_540_00, fotolar = listOf(FIS), kategoriId = d.v.kategoriler.first().id))) }),
+        "23_birimli_alis" to (Ornek.veri(Mod.IS) to { d ->
+            d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = 152, kalemler = listOf(Kalem(0, 25_000, 31_00, "Un", "kg", "kg"), Kalem(0, 750_000, 104_00, "Beyaz peynir", "g", "kg")))))
+        }),
+        "24_tedarikci" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(152)) }),
+        "25_mal_aldim" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = 152, kalemler = listOf(bosKalem(d, 152))))) }),
+        "26_ev_birimli" to (Ornek.veri(Mod.EV) to { d ->
+            d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 1, kalemler = listOf(Kalem(0, 2_000, 0, "", "kg", "kg")))))
+        }),
+        "27_tedarikci_pdf" to (Ornek.veri(Mod.IS) to { d -> Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(152)!!, null, false), "tedarikci.pdf"); d.git(Ekran.KisiE(152)) }),
         "22_gonder" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(150, gonder = true)) }),
         "21_pdf" to (fisliVeri() to { d ->
             fisResmiYaz()

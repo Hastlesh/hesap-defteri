@@ -72,6 +72,10 @@ object Ornek {
             e(Tur.GELIR, 14_350, 1, 1, k("Satış", true), not = "Günlük kasa")
             e(Tur.GELIR, 11_900, 3, 3, k("Satış", true), not = "Kartlı satışlar")
             e(Tur.ALDIM, 0, 3, null, ki = 152, kalem = listOf(Kalem(160, 20000, 180_00), Kalem(161, 10000, 210_00)))
+            // tedarikçiden birimli alışlar (kg fiyatı, gramla alınan peynir…): fiyat geçmişi için iki tarih
+            e(Tur.ALDIM, 0, 16, null, ki = 152, kalem = listOf(Kalem(0, 50_000, 28_00, "Un", "kg", "kg"), Kalem(0, 3_000_000, 95_00, "Beyaz peynir", "g", "kg"), Kalem(0, 4_000, 85_00, "Poşet", "paket", "paket")))
+            e(Tur.ALDIM, 0, 5, null, ki = 152, kalem = listOf(Kalem(0, 50_000, 30_00, "Un", "kg", "kg"), Kalem(0, 2_500_000, 102_00, "Beyaz peynir", "g", "kg")))
+            e(Tur.VERDIM, 2_500, 4, 1, ki = 152, not = "Nakit")
             e(Tur.VERDIM, 3_000, 1, 2, ki = 152, not = "Havale")
             e(Tur.GIDER, 12_000, 4, 2, k("Kira", false))
             e(Tur.GIDER, 1_340, 1, 1, k("Fatura", false), not = "Elektrik")

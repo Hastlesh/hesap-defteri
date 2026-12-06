@@ -226,10 +226,60 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
     fun stok(u: Urun): Long {
         var m = u.baslangic
         for (i in gercek) for (k in i.kalemler) if (k.urunId == u.id) {
-            when (i.tur) { Tur.GELIR, Tur.VERDIM -> m -= k.miktar; Tur.GIDER, Tur.ALDIM -> m += k.miktar; else -> {} }
+            when (i.tur) { Tur.GELIR, Tur.VERDIM -> m -= k.olcuMiktar; Tur.GIDER, Tur.ALDIM -> m += k.olcuMiktar; else -> {} }
         }
         return m
     }
+
+    /** Kalemin adı: serbest kalemde yazılan, stoktakinde ürün adı */
+    fun kalemAdi(k: Kalem): String = k.ad.ifBlank { urun(k.urunId)?.ad ?: "Malzeme" }
+    /** Fiyatın birimi (kg, adet…) */
+    fun fiyatBirimi(k: Kalem): String = k.fiyatBirim.ifBlank { urun(k.urunId)?.birim ?: k.birim.ifBlank { "adet" } }
+    /** Miktarın birimi */
+    fun miktarBirimi(k: Kalem): String = k.birim.ifBlank { fiyatBirimi(k) }
+    /** "2,5 kg Un" */
+    fun kalemKisa(k: Kalem): String = "${miktarYaz(k.miktar)} ${miktarBirimi(k)} ${kalemAdi(k)}"
+    /** "750 g × 120 ₺/kg = 90 ₺" */
+    fun kalemHesap(k: Kalem): String {
+        val mb = miktarBirimi(k); val fb = fiyatBirimi(k)
+        return "${miktarYaz(k.miktar)} $mb × ${Para.yaz(k.fiyat, kurusGoster = k.fiyat % 100 != 0L)}/$fb = ${Para.yaz(k.tutar, kurusGoster = k.tutar % 100 != 0L)}"
+    }
+
+    /** Alış mı satış mı: GIDER/ALDIM alış, GELIR/VERDIM satış */
+    private fun alisMi(t: Tur) = t == Tur.GIDER || t == Tur.ALDIM
+
+    /** Daha önce yazılan kalemler (en yeni önce): (işlem, kalem) — yalnız aynı yön (alış/satış) */
+    fun kalemGecmisi(alis: Boolean, kisiId: Int? = null): List<Pair<Islem, Kalem>> =
+        v.islemler.filter { it.personel == null && it.kalemler.isNotEmpty() && alisMi(it.tur) == alis && (kisiId == null || it.kisiId == kisiId) }
+            .sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id })
+            .flatMap { i -> i.kalemler.map { i to it } }
+
+    /** Yazarken öneri: önce bu kişiden, sonra herkesten; ada göre tekil, en yeni fiyatla */
+    fun kalemOnerileri(metin: String, alis: Boolean, kisiId: Int?, haric: Int? = null): List<Pair<Islem, Kalem>> {
+        val q = trKucuk(metin.trim())
+        val gorulen = mutableSetOf<String>()
+        return (kalemGecmisi(alis, kisiId).takeIf { kisiId != null }.orEmpty() + kalemGecmisi(alis))
+            .filter { (i, k) -> i.id != haric && k.urunId == 0 && k.ad.isNotBlank() && (q.isEmpty() || trKucuk(k.ad).contains(q)) }
+            .filter { gorulen.add(trKucuk(it.second.ad)) }
+            .take(6)
+    }
+
+    /** Bir kalemin son fiyatı (aynı ad + aynı fiyat birimi), bu işlem hariç */
+    fun sonFiyat(ad: String, fiyatBirim: String, alis: Boolean, kisiId: Int?, haric: Int?): Pair<Islem, Kalem>? {
+        val q = trKucuk(ad.trim()); if (q.isEmpty()) return null
+        val esit = { p: Pair<Islem, Kalem> -> p.first.id != haric && trKucuk(kalemAdi(p.second)) == q && fiyatBirimi(p.second) == fiyatBirim }
+        return kalemGecmisi(alis, kisiId).firstOrNull(esit) ?: kalemGecmisi(alis).firstOrNull(esit)
+    }
+
+    /** Kişiyle alınıp verilen ürünler: ad+birim başına toplam miktar, tutar, son ve önceki fiyat */
+    data class UrunOzet(val ad: String, val birim: String, val miktar: Long, val tutar: Long, val son: Pair<Islem, Kalem>, val onceki: Long?, val sayi: Int)
+
+    fun kisiUrunleri(kisiId: Int, alis: Boolean): List<UrunOzet> =
+        kalemGecmisi(alis, kisiId).filter { !it.first.planli }.groupBy { trKucuk(kalemAdi(it.second)) + "|" + fiyatBirimi(it.second) }.map { (_, l) ->
+            val son = l.first()
+            UrunOzet(kalemAdi(son.second), fiyatBirimi(son.second), l.sumOf { it.second.olcuMiktar }, l.sumOf { it.second.tutar }, son,
+                l.drop(1).firstOrNull { it.second.fiyat != son.second.fiyat }?.second?.fiyat, l.size)
+        }.sortedByDescending { it.son.first.gun }
 
     fun ayIslemleri(ay: Int): List<Islem> {
         val b = Tarih.ayBasi(ay); val s = Tarih.aySonu(ay)
@@ -280,14 +330,14 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
     }
 
     /** Alt satır: tür açıklaması + not */
-    fun islemAlt(i: Islem): String {
+    fun islemAlt(i: Islem, kalemsiz: Boolean = false): String {
         val tur = if (i.personel != null) i.personel.ad + (if (i.personel == Personel.AVANS || i.personel == Personel.ODEME) hesap(i.hesapId)?.let { " (${it.ad})" } ?: "" else "") else when (i.tur) {
             Tur.VERDIM -> if (i.hesapId == null) (if (isModu) "Veresiye satış" else "Verdim") else (if (isModu) "Ödeme yaptım" else "Borç verdim")
             Tur.ALDIM -> if (i.hesapId == null) (if (isModu) "Veresiye alış" else "Aldım") else (if (isModu) "Tahsilat" else "Borç aldım / geri aldım")
             Tur.TRANSFER -> "Transfer"
             else -> hesap(i.hesapId)?.ad ?: ""
         }
-        val urun = if (i.kalemler.isNotEmpty()) i.kalemler.joinToString(", ") { "${miktarYaz(it.miktar)} ${urun(it.urunId)?.ad ?: "?"}" } else ""
+        val urun = if (kalemsiz && i.kalemler.isNotEmpty()) "${i.kalemler.size} kalem" else if (i.kalemler.isNotEmpty()) i.kalemler.joinToString(", ") { kalemKisa(it) } else ""
         return listOf(tur, urun, i.not).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
