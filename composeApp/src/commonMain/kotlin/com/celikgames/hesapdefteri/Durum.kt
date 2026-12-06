@@ -123,6 +123,24 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         mesaj = if (i.id == 0) "Kaydedildi" else "Güncellendi"
     }
 
+    /** Ödenmiş ama ileri tarihli kayıtlar (ay yanlış seçilmiş olabilir) */
+    fun ileriTarihliler(kisiId: Int? = null): List<Islem> {
+        val b = Tarih.bugun()
+        return v.islemler.filter { !it.planli && it.gun > b && (kisiId == null || it.kisiId == kisiId) }.sortedBy { it.gun }
+    }
+
+    /** Aynı gün numarasıyla bir önceki aya taşır (31 → ayın son günü) */
+    fun birAyGeri(g: Int): Int {
+        val ay = Tarih.ayNo(g) - 1
+        val gun = Tarih.ymd(g)[2]
+        return minOf(Tarih.ayBasi(ay) + gun - 1, Tarih.aySonu(ay))
+    }
+
+    fun tarihleriBirAyGeriAl(idler: Set<Int>) {
+        degistir { veri -> veri.copy(islemler = veri.islemler.map { if (it.id in idler) it.copy(gun = birAyGeri(it.gun)) else it }) }
+        mesaj = "${idler.size} kaydın tarihi düzeltildi"
+    }
+
     fun islemSil(id: Int) {
         v.islemler.firstOrNull { it.id == id }?.fotolar?.forEach { Cihaz.dosyaSil(it) }
         degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != id }) }; mesaj = "Silindi"

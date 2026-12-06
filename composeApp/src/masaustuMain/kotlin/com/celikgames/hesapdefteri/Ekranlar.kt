@@ -43,6 +43,14 @@ fun main(args: Array<String>) {
             d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 1, kalemler = listOf(Kalem(0, 2_000, 0, "", "kg", "kg")))))
         }),
         "27_tedarikci_pdf" to (Ornek.veri(Mod.IS) to { d -> Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(152)!!, null, false), "tedarikci.pdf"); d.git(Ekran.KisiE(152)) }),
+        "28_ileri_tarih" to (Ornek.veri(Mod.IS) to { d ->
+            d.islemKaydet(bos(Tur.ALDIM).copy(kisiId = 152, tutar = 4_200_00, gun = Tarih.bugun() + 22, not = "500x8,4=4200"))
+            d.git(Ekran.KisiE(152)); d.git(Ekran.IslemDuzen(d.v.islemler.last()))
+        }),
+        "29_ileri_liste" to (Ornek.veri(Mod.IS) to { d ->
+            d.islemKaydet(bos(Tur.ALDIM).copy(kisiId = 152, tutar = 4_200_00, gun = Tarih.bugun() + 22, not = "500x8,4=4200"))
+            d.git(Ekran.KisiE(152))
+        }),
         "22_gonder" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(150, gonder = true)) }),
         "21_pdf" to (fisliVeri() to { d ->
             fisResmiYaz()

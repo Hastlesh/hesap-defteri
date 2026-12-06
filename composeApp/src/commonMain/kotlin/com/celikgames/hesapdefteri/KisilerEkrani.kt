@@ -118,6 +118,7 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
     var duzen by remember { mutableStateOf(false) }
     var silSor by remember { mutableStateOf(false) }
     var gonder by remember { mutableStateOf(gonderBasla) }
+    var ayGeriSor by remember { mutableStateOf(false) }
     val b = d.kisiBakiye(k.id)
     val hareketler = d.v.islemler.filter { it.kisiId == k.id }.sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id })
     Column(Modifier.fillMaxSize()) {
@@ -136,6 +137,18 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
                     val ek = if (k.calisan) listOf(if (k.maas > 0) "Maaş ${Para.yaz(k.maas)}" else "", "Bu ay avans ${Para.yaz(d.buAyAvans(k.id))}", k.tel)
                         else listOf(if (d.isModu) k.tur.ad else "", k.tel, k.not)
                     if (ek.any { it.isNotBlank() }) Text(ek.filter { it.isNotBlank() }.joinToString(" · "), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                }
+            }
+            // İleri tarihli kayıt uyarısı (takvimde ay yanlış seçilince)
+            val ileri = d.ileriTarihliler(k.id)
+            if (ileri.isNotEmpty()) item {
+                Kart(ic = 12.dp, renk = Renk.Gider.copy(alpha = 0.1f)) {
+                    Text("⚠️ ${ileri.size} kayıt ileri tarihli", fontWeight = FontWeight.Bold, color = Renk.Gider)
+                    Soluk("${ileri.joinToString(", ") { Tarih.noktali(it.gun) }} — bugünden sonra. Takvimde ay yanlış seçilmiş olabilir; bu yüzden sıra karışık görünüyor.", boyut = 13.sp)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecimHap("Bir ay geriye al", true, Renk.Gider) { ayGeriSor = true }
+                    }
+                    Soluk("Ya da kayda dokunup tarihini tek tek düzelt.", boyut = 12.sp)
                 }
             }
             // WhatsApp / PDF kısa yolu
@@ -203,6 +216,16 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
     }
     if (duzen) KisiDuzenPencere(d, k) { duzen = false }
     if (gonder) GonderPencere(d, k, kapat = { gonder = false }, telefonEkle = { gonder = false; duzen = true })
+    if (ayGeriSor) {
+        val ileri = d.ileriTarihliler(k.id)
+        AlertDialog(
+            onDismissRequest = { ayGeriSor = false },
+            title = { Text("Tarihler bir ay geri alınsın mı?") },
+            text = { Text(ileri.joinToString("\n") { "${Tarih.noktali(it.gun)} → ${Tarih.noktali(d.birAyGeri(it.gun))}  ·  ${Para.yaz(it.tutar)}" }) },
+            confirmButton = { TextButton({ ayGeriSor = false; d.tarihleriBirAyGeriAl(ileri.map { it.id }.toSet()) }) { Text("Düzelt") } },
+            dismissButton = { TextButton({ ayGeriSor = false }) { Text("Vazgeç") } },
+        )
+    }
     if (silSor) AlertDialog(
         onDismissRequest = { silSor = false },
         title = { Text("${k.ad} silinsin mi?") },

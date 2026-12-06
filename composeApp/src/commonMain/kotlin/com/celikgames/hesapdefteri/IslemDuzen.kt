@@ -91,6 +91,9 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     var kisiSec by remember { mutableStateOf(false) }
     var urunSec by remember { mutableStateOf(false) }
     var silSor by remember { mutableStateOf(false) }
+    /** ileri tarihli (ödenmiş) kayıt için soru: ay yanlış seçilmiş olabilir */
+    var ileriSor by remember { mutableStateOf(false) }
+    var ileriOnay by remember { mutableStateOf(false) }
     var hata by remember { mutableStateOf<String?>(null) }
 
     val renk = turRengi(tur)
@@ -117,6 +120,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             else -> null
         }
         if (hata != null) return
+        if (gun > Tarih.bugun() && !(planli && personel == null && tur != Tur.TRANSFER) && !ileriOnay) { ileriSor = true; return }
         d.islemKaydet(
             Islem(
                 id = islem?.id ?: 0, tur = tur, tutar = tutar!!, gun = gun, dakika = islem?.dakika ?: Tarih.simdiDakika(),
@@ -261,6 +265,10 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                     Text(Tarih.noktali(gun), fontWeight = FontWeight.SemiBold)
                 }
             }
+            // Tarih yazıyla (ay açıkça görünsün); ileri tarihse uyar
+            val ileri = gun - Tarih.bugun()
+            if (ileri > 0 && !planli) Text("⚠️ ${Tarih.uzun(gun)} — bugünden $ileri gün sonra. Geçmiş bir alışsa takvimde AYI kontrol et.", color = Renk.Gider, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            else Soluk(Tarih.uzun(gun), boyut = 13.sp)
 
             // Fiş / fatura fotoğrafları
             FisBolumu(fotolar)
@@ -302,6 +310,15 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
         formlar += KalemForm(u.id, "", u.birim, u.birim, "1", Para.duzenle(if (satis) u.satis else u.alis))
         if (tur == Tur.GELIR && kategoriId == null) kategoriId = d.v.kategoriler.firstOrNull { it.gelir }?.id
         urunSec = false
+    }
+    if (ileriSor) {
+        AlertDialog(
+            onDismissRequest = { ileriSor = false },
+            title = { Text("Tarih ileride") },
+            text = { Text("Seçtiğin tarih ${Tarih.uzun(gun)}; bugünden ${gun - Tarih.bugun()} gün sonra. Geçmiş bir alış/satışsa ay yanlış seçilmiş olabilir.\n\nHenüz ödenmediyse \"Henüz ödenmedi\" anahtarını aç.") },
+            confirmButton = { TextButton({ ileriSor = false; ileriOnay = true; kaydet() }) { Text("Bu tarihle kaydet") } },
+            dismissButton = { TextButton({ ileriSor = false; takvim = true }) { Text("Tarihi düzelt") } },
+        )
     }
     if (silSor && islem != null) {
         AlertDialog(
