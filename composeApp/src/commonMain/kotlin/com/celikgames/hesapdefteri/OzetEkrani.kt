@@ -89,6 +89,9 @@ fun OzetEkrani(d: UygulamaDurum) {
             }
         }
 
+        // Aylık bütçe (sınır konmuşsa)
+        ButceKarti(d)
+
         // Hesaplar
         BolumBaslik("Hesaplarım", "Düzenle") { d.git(Ekran.Hesaplar) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

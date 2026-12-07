@@ -48,8 +48,11 @@ fun DahaEkrani(d: UygulamaDurum) {
         if (d.isModu) MenuSatiri("📦", "Stok / Ürünler", "${d.v.urunler.size} ürün · satışta stok kendiliğinden düşer") { d.git(Ekran.Stok) }
         MenuSatiri("👷", "Çalışanlar", if (d.calisanlar.isEmpty()) "Avans, maaş ve prim takibi" else "${d.calisanlar.size} çalışan · avans, maaş, prim") { d.git(Ekran.Calisanlar) }
         MenuSatiri("⏰", "Yaklaşan ödemeler", "${d.yaklasanlar().size} bekleyen ödeme / tahsilat") { d.git(Ekran.Yaklasan) }
+        MenuSatiri("🔁", "Tekrarlayan işlemler", d.v.tekrarlar.count { !it.durdu }.let { if (it == 0) "Kira, fatura, maaş, abonelik kendiliğinden gelsin" else "$it düzenli işlem · kira, fatura, abonelik" }) { d.git(Ekran.Tekrarlar) }
+        MenuSatiri("🎯", "Aylık bütçe", d.butceler().let { l -> if (l.isEmpty()) "Kategoriye harcama sınırı koy, aşınca uyarsın" else "${l.size} kategoride sınır · ${l.count { it.oran >= 1f }} aşıldı" }) { d.git(Ekran.Butce) }
         MenuSatiri("🏷️", "Kategoriler", "Gelir ve gider kategorileri") { d.git(Ekran.Kategoriler) }
-        MenuSatiri("⚙️", "Ayarlar ve yedek", "Kullanım tipi, tema, para birimi, yedekleme") { d.git(Ekran.Ayarlar) }
+        MenuSatiri("📊", "Excel'e aktar", "Tüm işlemler tablo dosyası olarak (${d.v.islemler.size} işlem)") { d.excelPaylas() }
+        MenuSatiri("⚙️", "Ayarlar ve yedek", "Kilit (PIN), kullanım tipi, tema, para birimi, yedekleme") { d.git(Ekran.Ayarlar) }
         MenuSatiri("⭐", "Uygulamayı puanla", "Beğendiysen mağazada puan ver") { magazaSayfasiAc() }
         MenuSatiri("📣", "Arkadaşına öner", "Hesap Defteri'ni paylaş") { paylas("Gelir, gider, veresiye ve stok takibi için Hesap Defteri'ni kullanıyorum. Ücretsiz, hesap gerekmiyor.") }
         Spacer(Modifier.height(4.dp))

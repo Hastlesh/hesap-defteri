@@ -84,6 +84,9 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     var indirimMetin by e.tut("indirim") { mutableStateOf(Para.duzenle(ilk.indirim)) }
     var kdv by e.tut("kdv") { mutableStateOf(ilk.kdv) }
     val fotolar = e.tut("fotolar") { mutableStateListOf<String>().apply { addAll(ilk.fotolar) } }
+    /** yeni işlemde tekrar: null = tekrarlamaz */
+    var siklik by e.tut("siklik") { mutableStateOf<Siklik?>(null) }
+    var otomatik by e.tut("otomatik") { mutableStateOf(false) }
     /** çalışan hareketi (avans, maaş…): tür sabit, açıklamalar ona göre */
     val personel = ilk.personel
     val maasYazimi = personel == Personel.MAAS || personel == Personel.PRIM
@@ -109,7 +112,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     fun yeniForm() = KalemForm(birim = d.kalemGecmisi(alis, kisiId).firstOrNull { it.second.urunId == 0 }?.second?.let { d.fiyatBirimi(it) } ?: "kg")
 
     fun kaydet() {
-        val tutar = if (satirli) kalemToplam else Para.oku(tutarMetin)
+        val tutar = if (satirli) kalemToplam else tutarHesapla(tutarMetin)
         hata = when {
             satirli && (!kalemli || formlar.any { !it.bos && it.kalem() == null }) -> "Satırın fiyatını ve miktarını yaz (ya da satırı ✕ ile sil)"
             tutar == null || tutar <= 0 -> "Tutarı yaz"
@@ -120,8 +123,11 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             else -> null
         }
         if (hata != null) return
+        // tekrarlayan işlemin ilk kaydı ileri tarihli olabilir (ör. ayın 1'indeki kira): sormadan yaklaşanlara düşer
+        val tekrarli = islem == null && siklik != null && personel == null
+        if (tekrarli && gun > Tarih.bugun()) planli = true
         if (gun > Tarih.bugun() && !(planli && personel == null && tur != Tur.TRANSFER) && !ileriOnay) { ileriSor = true; return }
-        d.islemKaydet(
+        val kayit =
             Islem(
                 id = islem?.id ?: 0, tur = tur, tutar = tutar!!, gun = gun, dakika = islem?.dakika ?: Tarih.simdiDakika(),
                 hesapId = if (maasYazimi) null else hesapId, hedefHesapId = if (tur == Tur.TRANSFER) hedefId else null,
@@ -130,8 +136,14 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 kalemler = kalemler,
                 fotolar = fotolar.toList(), personel = personel,
                 indirim = if (kalemli) Para.oku(indirimMetin) ?: 0L else 0, kdv = if (kalemli) kdv else 0,
-            ),
-        )
+                tekrarId = islem?.tekrarId,
+            )
+        if (tekrarli) {
+            // önce tekrar kurulur, bu kayıt onun ilk dönemi sayılır
+            val tid = d.tekrarKur(kayit, siklik!!, otomatik)
+            d.islemKaydet(kayit.copy(tekrarId = tid))
+            d.mesaj = "Kaydedildi · ${siklik!!.ad.lowercase()} tekrarlanacak"
+        } else d.islemKaydet(kayit)
         d.kapat()
     }
 
@@ -163,12 +175,25 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             // Tutar
             if (!satirli) {
                 OutlinedTextField(
-                    tutarMetin, { s -> tutarMetin = s.filter { it.isDigit() || it == ',' || it == '.' }.take(14) },
+                    tutarMetin, { s -> tutarMetin = s.filter { it.isDigit() || it in ",.+-*/x×÷() " }.take(40) },
                     Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Tutar (${d.v.ayar.para})") },
                     textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, color = renk),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
+                // Hesap makinesi: sayı klavyesinde işaret olmadığı için düğmeyle eklenir
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("+" to "+", "−" to "-", "×" to "*", "÷" to "/").forEach { (g, k) ->
+                        SecimHap(g, false, renk, Modifier.width(48.dp)) { if (tutarMetin.isNotBlank() && tutarMetin.last() !in "+-*/") tutarMetin += k }
+                    }
+                    if (hesapMi(tutarMetin)) SecimHap("=", false, renk, Modifier.width(48.dp)) { tutarHesapla(tutarMetin)?.let { tutarMetin = Para.duzenle(it) } }
+                    if (tutarMetin.isNotEmpty()) SecimHap("⌫", false, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.width(48.dp)) { tutarMetin = tutarMetin.dropLast(1) }
+                }
+                if (hesapMi(tutarMetin)) {
+                    val sonuc = tutarHesapla(tutarMetin)
+                    Soluk(if (sonuc != null) "= ${Para.yaz(sonuc, kurusGoster = sonuc % 100 != 0L)}" else "Hesap tamamlanmadı", boyut = 15.sp,
+                        renk = if (sonuc != null) renk else Renk.Gider)
+                }
             } else {
                 Kart(renk = renk.copy(alpha = 0.1f)) {
                     Soluk(if ((Para.oku(indirimMetin) ?: 0L) > 0 || kdv > 0) "Toplam (indirim / KDV dahil)" else if (kalemli) "Tutar (kendiliğinden hesaplandı)" else "Tutar: aşağıya fiyat ve miktarı yaz", boyut = 13.sp)
@@ -236,6 +261,17 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                         SecimHap("${k.emoji} ${k.ad}", kategoriId == k.id, Renk.kat(k.renk)) { kategoriId = if (kategoriId == k.id) null else k.id }
                     }
                 }
+                // Bütçe: bu harcamayla kategorinin aylık sınırı nereye gelir
+                val bk = d.kategori(kategoriId)
+                if (tur == Tur.GIDER && bk != null && bk.butce > 0) {
+                    val ay = Tarih.ayNo(gun)
+                    val once = d.kategoriHarcama(bk.id, ay) - (if (islem != null && !islem.planli && islem.tur == Tur.GIDER && islem.kategoriId == bk.id && Tarih.ayNo(islem.gun) == ay) islem.tutar else 0L)
+                    val bu = (if (satirli) kalemToplam else tutarHesapla(tutarMetin)) ?: 0L
+                    val sonra = once + if (planli) 0L else bu
+                    val oran = sonra.toFloat() / bk.butce
+                    Soluk("🎯 ${bk.ad} bütçesi: ${Para.yaz(sonra)} / ${Para.yaz(bk.butce)}" + when { oran > 1f -> " · ${Para.yaz(sonra - bk.butce)} aşılıyor"; oran >= 0.8f -> " · %${(oran * 100).toInt()} doluyor"; else -> "" },
+                        boyut = 13.sp, renk = when { oran > 1f -> Renk.Gider; oran >= 0.8f -> Renk.Borc; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+                }
             }
 
             // Hesap (maaş/prim yazımında para çıkmaz: hesap yok)
@@ -282,6 +318,36 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                             Soluk("Yaklaşan ödeme olarak hatırla; ödenince bakiyeye işlenir.", boyut = 12.5.sp)
                         }
                         Switch(planli, { planli = it })
+                    }
+                }
+            }
+
+            // Tekrarla (yalnız yeni işlemde; düzenlemede tekrar bilgisi gösterilir)
+            if (personel == null) {
+                val tk = d.tekrar(islem?.tekrarId)
+                if (islem != null) {
+                    if (tk != null) Kart(onClick = { d.git(Ekran.Tekrarlar) }, ic = 12.dp, renk = Renk.Mor.copy(alpha = 0.08f)) {
+                        Text("🔁 ${tk.siklik.ad} tekrarlanıyor" + if (tk.durdu) " (durduruldu)" else "", fontWeight = FontWeight.SemiBold, color = Renk.Mor)
+                        Soluk("Bu kayıttaki değişiklik yalnız bu dönemi etkiler. Tutarı kalıcı değiştirmek ya da durdurmak için dokun.", boyut = 12.5.sp)
+                    }
+                } else Kart(ic = 12.dp) {
+                    Text("🔁 Tekrarla", fontWeight = FontWeight.SemiBold)
+                    Soluk("Kira, fatura, maaş, abonelik gibi düzenli işlemler kendiliğinden gelsin.", boyut = 12.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecimHap("Tekrarlama", siklik == null) { siklik = null }
+                        Siklik.entries.forEach { s -> SecimHap(s.ad, siklik == s, Renk.Mor) { siklik = s } }
+                    }
+                    siklik?.let { s ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (otomatik) "Günü gelince kendiliğinden kaydet" else "Günü gelmeden hatırlat", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                                Soluk(if (otomatik) "Sormadan bakiyeye işlenir (ör. maaş, otomatik ödeme)." else "5 gün önce Yaklaşan ödemeler'e düşer; \"Ödendi\" deyince işlenir.", boyut = 12.sp)
+                            }
+                            Switch(otomatik, { otomatik = it })
+                        }
+                        Soluk("Sonraki: ${Tarih.uzun(sonrakiTarih(gun, s))}", boyut = 12.5.sp, renk = Renk.Mor)
                     }
                 }
             }

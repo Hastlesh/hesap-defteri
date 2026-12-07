@@ -47,6 +47,8 @@ expect object Cihaz {
     fun dosyalar(klasor: String): List<String>
     /** PDF çizip "pdf/<ad>" olarak kaydeder */
     fun pdfYaz(belge: PdfBelge, ad: String): Boolean
+    /** Baytları dosyaya yazar ("pdf/islemler.csv"; klasör yoksa açılır). Paylaşılacak dosyalar "pdf/" içinde olmalı. */
+    fun dosyaYaz(ad: String, veri: ByteArray): Boolean
     /**
      * Dosyayı gönderir. paket: WhatsApp uygulaması (whatsappUygulamalari'ndan) ya da null = paylaşım menüsü.
      * Android'de telefon verilirse doğrudan o kişinin sohbeti açılır; iPhone'da kişi WhatsApp'ta seçilir.

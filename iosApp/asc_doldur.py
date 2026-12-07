@@ -25,6 +25,11 @@ ACIKLAMA = """Hesap Defteri; evde aile bütçesini, dükkânda kasa, veresiye ve
 İstediğin zaman Ayarlar'dan değiştirebilirsin.
 
 YENİ
+• Tekrarlayan işlemler: kira, fatura, maaş, abonelik her hafta, her ay ya da her yıl kendiliğinden gelsin; günü gelmeden hatırlatsın ya da sormadan kaydetsin.
+• Aylık bütçe: market, yemek, fatura gibi kategorilere harcama sınırı koy; %80'e gelince ve aşınca uyarsın.
+• Uygulama kilidi: 4 haneli PIN ile kayıtların başkasının gözünden uzak kalsın.
+• Excel'e aktar: tüm işlemleri ya da seçtiğin dönemi Excel'de açılan tablo dosyası olarak paylaş.
+• Hesap makinesi: tutar kutusuna 120+35×2 gibi hesabı yaz, sonucu kendisi bulsun.
 • Fiş ve fatura fotoğrafı: aldığın malın fişini kameradan çek ya da galeriden seç, işleme ekle; kaybolmasın.
 • Çalışanlar: avans ver, maaşı yaz, prim ekle, kalan maaşı öde. Ay sonunda avanslar düşülmüş net tutarı gör; tüm çalışanların maaşını tek dokunuşla işle.
 • PDF ekstre: müşterinin, tedarikçinin ya da çalışanın hesap dökümünü tarih, borç, alacak ve bakiyeyle düzgün bir PDF olarak hazırla; istersen fişleri de ekle.
@@ -58,7 +63,9 @@ Hesap Defteri ("Account Book") is a simple offline bookkeeping app for individua
 - Employees ("Calisanlar"): record advances, salary and bonus for staff; the app shows the remaining salary to pay. Nothing is paid or transferred by the app; these are only records.
 - Statement: on a person's page, "Ekstre gonder" creates a PDF statement on the device. It is sent only when the user taps a button: the system share sheet opens (the user can pick WhatsApp, Mail, Files...). "Mesaj olarak gonder" opens a wa.me link with a pre-filled text that the user sends in WhatsApp.
 - "Rehberden sec" opens the system contact picker (CNContactPickerViewController); only the one phone number the user taps is read, no contacts permission is requested.
-- All data stays on the device; backup is exported only when the user taps "Yedegi paylas" (system share sheet).
+- All data stays on the device; backup is exported only when the user taps "Yedegi paylas" (system share sheet). "Excel'e aktar" writes a CSV file of the user's own records and opens the system share sheet.
+- Optional app lock: Settings > "Uygulama kilidi" sets a 4-digit PIN asked at launch. It is OFF by default, so the reviewer will not see a lock screen.
+- Recurring entries and monthly category budgets are local records only; nothing is charged or paid by the app.
 
 3. EXTERNAL SERVICES
 - Google AdMob only: one banner at the bottom of the main tabs; no interstitial or rewarded ads; no ads on the entry form. The App Tracking Transparency prompt is shown before ads start; if the user declines, non-personalized ads are shown.

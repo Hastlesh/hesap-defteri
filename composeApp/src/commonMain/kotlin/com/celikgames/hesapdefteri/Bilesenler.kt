@@ -178,7 +178,7 @@ fun IslemSatiri(d: UygulamaDurum, i: Islem, tarihGoster: Boolean = false, tik: (
             Text(d.islemBaslik(i), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // ödenmiş (planlı olmayan) kayıt ileri tarihliyse: büyük ihtimalle ay yanlış seçildi
             val ileri = !i.planli && i.gun > Tarih.bugun()
-            val alt = listOfNotNull(if (i.fotolar.isNotEmpty()) "📎" else null, if (tarihGoster && !ileri) Tarih.goreli(i.gun) else null, d.islemAlt(i).ifBlank { null }).joinToString(" · ")
+            val alt = listOfNotNull(if (i.tekrarId != null) "🔁" else null, if (i.fotolar.isNotEmpty()) "📎" else null, if (tarihGoster && !ileri) Tarih.goreli(i.gun) else null, d.islemAlt(i).ifBlank { null }).joinToString(" · ")
             if (ileri) Text("⚠️ İleri tarih: ${Tarih.noktali(i.gun)}", color = Renk.Gider, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (alt.isNotBlank()) Soluk(alt, boyut = 12.5.sp, satir = 1)
         }

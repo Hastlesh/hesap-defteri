@@ -23,6 +23,16 @@
   aynı ailede çevrilir (Birimler: ton/kg/g, lt/ml, m/cm/mm). tutar = miktar × çarpan × fiyat. Islem.indirim (kuruş) + Islem.kdv (%) → kalemliTutar.
   Önceki kalemlerden öneri + "son alış fiyatı ▲/▼"; kişi ekranında "Aldığın ürünler" (son fiyat, değişim, Tekrar al). Tedarikçide "Mal aldım" boş satırla açılır.
 
+## Tekrar, bütçe, kilit, Excel, hesap makinesi (EkOzellikler.kt, 2026-12-07)
+- Tekrar (Veri.tekrarlar): sablon Islem + Siklik (HAFTALIK/AYLIK/YILLIK) + sonraki gün + otomatik. `tekrarlariIsle()` açılışta ve öne gelişte:
+  otomatik → günü gelen kayıtlar planlı olmadan yazılır; hatırlatmalı → 5 gün önceden planlı (Yaklaşan). Islem.tekrarId bağlar. Bir tekrar bir seferde en çok 24 kayıt üretir.
+  Formda "Tekrarla" yalnız yeni işlemde; ilk kayıt formdaki işlemdir (ileri tarihse planlı). Silince yalnız planlı kopyalar kalkar.
+- Bütçe: Kategori.butce (aylık, kuruş). Özet'te ButceKarti, Daha → Aylık bütçe; formda seçili kategorinin "bu harcamayla" durumu. %80 turuncu, %100 kırmızı.
+- Kilit: Ayarlar.pinOzet (FNV-1a 2000 tur özeti; PIN saklanmaz, sıfırlanamaz → yedekten geri yükleme). Açılışta ve 60 sn'den uzun arka planda kalınca (Android onStop/onRestart, iOS NSNotification) kilitlenir.
+- Excel: `csvMetni()` UTF-8 BOM + ";" + virgül ondalık; `Cihaz.dosyaYaz` → "pdf/…csv" → dosyaGonder. Daha, Ayarlar ve Rapor (seçili dönem) menülerinde.
+- Hesap makinesi: `tutarHesapla()` (+ − × ÷ parantez, Türkçe sayı); tutar kutusunun altında işaret düğmeleri ve "= sonuç".
+- Masaüstü senaryoları 30–39 (`_uzun` sonekli senaryo 5200 px yüksek çizilir).
+
 ## PDF ekstre ve WhatsApp (Pdf.kt, Cihaz)
 - Yerleşim ortak kodda (PdfOp listesi, A4 punto); çizim Android'de PdfDocument, iPhone'da Kopru.swift (JSON → UIGraphicsPDFRenderer).
 - Ekstre: Borç/Alacak/Bakiye (B/A), dönem seçimi (devreden bakiye), planlı hareketler, isteğe bağlı fiş sayfaları.

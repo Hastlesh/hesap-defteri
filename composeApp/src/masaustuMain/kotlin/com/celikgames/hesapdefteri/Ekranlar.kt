@@ -52,6 +52,31 @@ fun main(args: Array<String>) {
             d.git(Ekran.KisiE(152))
         }),
         "22_gonder" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(150, gonder = true)) }),
+        "30_butce_ozet" to (Ornek.veri(Mod.EV) to { d -> butceKur(d) }),
+        "31_butce" to (Ornek.veri(Mod.EV) to { d -> butceKur(d); d.git(Ekran.Butce) }),
+        "32_tekrar_form" to (Ornek.veri(Mod.EV) to { d ->
+            val e = Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 2, tutar = 15_000_00, kategoriId = kat(d, "Kira"), not = "Ev kirası"))
+            e.bellek["siklik"] = androidx.compose.runtime.mutableStateOf<Siklik?>(Siklik.AYLIK)
+            d.git(e)
+        }),
+        "32_tekrar_form_uzun" to (Ornek.veri(Mod.EV) to { d ->
+            butceKur(d)
+            val e = Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 2, tutar = 15_000_00, kategoriId = kat(d, "Market"), not = "Haftalık market"))
+            e.bellek["siklik"] = androidx.compose.runtime.mutableStateOf<Siklik?>(Siklik.HAFTALIK)
+            e.bellek["tutarMetin"] = androidx.compose.runtime.mutableStateOf("1.250+340,5*2")
+            d.git(e)
+        }),
+        "33_tekrarlar" to (Ornek.veri(Mod.EV) to { d -> ornekTekrarlar(d); d.git(Ekran.Tekrarlar) }),
+        "34_kilit" to (Ornek.veri(Mod.EV) to { d -> d.pinKoy("1234"); d.kilitli = true }),
+        "35_hesap_makinesi" to (Ornek.veri(Mod.EV) to { d ->
+            val e = Ekran.IslemDuzen(null, bos(Tur.GIDER).copy(hesapId = 1, kategoriId = kat(d, "Market")))
+            e.bellek["tutarMetin"] = androidx.compose.runtime.mutableStateOf("1.250+340,5*2")
+            butceKur(d); d.git(e)
+        }),
+        "36_ayarlar_kilit" to (Ornek.veri(Mod.EV) to { d -> d.pinKoy("1234"); d.git(Ekran.Ayarlar) }),
+        "37_yaklasan_tekrar" to (Ornek.veri(Mod.EV) to { d -> ornekTekrarlar(d); d.git(Ekran.Yaklasan) }),
+        "39_excel" to (Ornek.veri(Mod.IS) to { d -> d.excelPaylas(); d.sekme = Sekme.Rapor }),
+        "38_daha_ev" to (Ornek.veri(Mod.EV) to { d -> butceKur(d); ornekTekrarlar(d); d.sekme = Sekme.Daha }),
         "21_pdf" to (fisliVeri() to { d ->
             fisResmiYaz()
             Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(150)!!, null, true), "musteri.pdf")
@@ -65,7 +90,8 @@ fun main(args: Array<String>) {
         s.first?.let { Depo.yaz("veri", JSON.encodeToString(Veri.serializer(), it)) }
         val d = UygulamaDurum(CoroutineScope(Dispatchers.Unconfined))
         s.second(d)
-        val sahne = ImageComposeScene(1030, 2288, Density(2.5f)) { App(d) }
+        // "_uzun" senaryolar: kaydırmadan formun altını da görmek için uzun ekran
+        val sahne = ImageComposeScene(1030, if (ad.endsWith("_uzun")) 5200 else 2288, Density(2.5f)) { App(d) }
         var t = 0L
         repeat(30) { sahne.render(t); t += 100_000_000L }
         val resim = sahne.render(t)
@@ -74,6 +100,23 @@ fun main(args: Array<String>) {
         println("ekran/$ad.png")
     }
     kotlin.system.exitProcess(0)
+}
+
+private fun kat(d: UygulamaDurum, ad: String): Int = d.v.kategoriler.first { it.ad == ad }.id
+
+/** Örnek bütçe: Market, Yemek, Fatura, Ulaşım, Eğlence sınırları */
+private fun butceKur(d: UygulamaDurum) {
+    listOf("Market" to 6_000_00L, "Yemek" to 1_500_00L, "Fatura" to 2_500_00L, "Ulaşım" to 1_200_00L, "Eğlence" to 800_00L)
+        .forEach { (a, s) -> d.v.kategoriler.firstOrNull { it.ad == a && !it.gelir }?.let { d.butceKoy(it.id, s) } }
+}
+
+/** Örnek tekrarlar: kira (hatırlatır), maaş (otomatik), internet ve spor salonu */
+private fun ornekTekrarlar(d: UygulamaDurum) {
+    val b = Tarih.bugun()
+    d.tekrarKur(bos(Tur.GIDER).copy(hesapId = 2, tutar = 15_000_00, kategoriId = kat(d, "Kira"), not = "Ev kirası", gun = b - 27), Siklik.AYLIK, false)
+    d.tekrarKur(bos(Tur.GELIR).copy(hesapId = 2, tutar = 42_000_00, kategoriId = d.v.kategoriler.first { it.gelir && it.ad == "Maaş" }.id, gun = b - 20), Siklik.AYLIK, true)
+    d.tekrarKur(bos(Tur.GIDER).copy(hesapId = 2, tutar = 449_90, kategoriId = kat(d, "Telefon/İnternet"), not = "Fiber internet", gun = b - 26), Siklik.AYLIK, false)
+    d.tekrarKur(bos(Tur.GIDER).copy(hesapId = 3, tutar = 9_600_00, kategoriId = kat(d, "Eğlence"), not = "Spor salonu üyeliği", gun = b + 40), Siklik.YILLIK, true)
 }
 
 /** İş örneği + Hasan Usta'nın veresiye satışına sahte bir fiş fotoğrafı */

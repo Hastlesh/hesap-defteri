@@ -10,6 +10,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
+import platform.Foundation.create
+import platform.Foundation.writeToFile
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -141,6 +143,12 @@ actual object Cihaz {
     }
 
     actual fun dosyaSil(ad: String) { fm.removeItemAtPath(yol(ad), null) }
+
+    actual fun dosyaYaz(ad: String, veri: ByteArray): Boolean {
+        if (ad.contains('/')) klasorAc(ad.substringBeforeLast('/'))
+        val data = if (veri.isEmpty()) NSData() else veri.usePinned { NSData.create(bytes = it.addressOf(0), length = veri.size.toULong()) }
+        return data.writeToFile(yol(ad), true)
+    }
 
     actual fun dosyalar(klasor: String): List<String> =
         (fm.contentsOfDirectoryAtPath(yol(klasor), null) ?: emptyList<Any?>()).mapNotNull { (it as? String)?.let { a -> "$klasor/$a" } }

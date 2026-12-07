@@ -43,6 +43,8 @@ fun App(d: UygulamaDurum) {
     HesapTema(d.v.ayar.tema) {
         // Surface: yazıların varsayılan rengi temaya göre (koyu temada açık renk) olsun
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            // Uygulama kilidi: PIN girilene kadar hiçbir kayıt görünmez
+            if (d.kilitli) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { KilitEkrani(d) }; return@Surface }
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Box(Modifier.weight(1f)) {
                     AnimatedContent(d.ekran to d.sekme, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "ekran") { (e, s) ->
@@ -63,6 +65,8 @@ fun App(d: UygulamaDurum) {
                             is Ekran.Ayarlar -> AyarlarEkrani(d)
                             is Ekran.Yaklasan -> YaklasanEkrani(d)
                             is Ekran.Calisanlar -> CalisanlarEkrani(d)
+                            is Ekran.Tekrarlar -> TekrarlarEkrani(d)
+                            is Ekran.Butce -> ButceEkrani(d)
                         }
                     }
                     // Yeni işlem düğmesi (Özet ve İşlemler sekmelerinde)

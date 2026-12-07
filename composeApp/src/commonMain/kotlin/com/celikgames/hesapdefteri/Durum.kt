@@ -27,6 +27,17 @@ sealed class Ekran {
     data object Ayarlar : Ekran()
     data object Yaklasan : Ekran()
     data object Calisanlar : Ekran()
+    data object Tekrarlar : Ekran()
+    data object Butce : Ekran()
+}
+
+/** Hatırlatmalı tekrar kaç gün önceden "Yaklaşan ödemeler"e düşsün */
+private const val ONCEDEN = 5
+
+/** Bütçe satırı: kategori, bu ay harcanan, sınır */
+data class ButceSatir(val kategori: Kategori, val harcanan: Long, val sinir: Long) {
+    val oran: Float get() = if (sinir <= 0) 0f else harcanan.toFloat() / sinir
+    val kalan: Long get() = sinir - harcanan
 }
 
 /** Rapor dönemi */
@@ -52,6 +63,145 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
             val kullanilan = v.islemler.flatMap { it.fotolar }.toSet()
             Cihaz.dosyalar("fisler").filter { it !in kullanilan }.forEach { Cihaz.dosyaSil(it) }
         }
+        tekrarlariIsle()
+    }
+
+    /* ---------------- uygulama kilidi (PIN) ---------------- */
+
+    /** PIN konmuşsa açılışta kilitli başlar */
+    var kilitli by mutableStateOf(v.ayar.pinOzet.isNotEmpty())
+    private var arkaMs = 0L
+
+    /** Uygulama arka plana geçti (Android onStop / iPhone arka plan) */
+    fun arkaPlan() { arkaMs = simdiMs(); hemenKaydet() }
+
+    /** Öne geldi: 1 dakikadan uzun arkada kaldıysa kilitle (kamera/paylaşım dönüşünde kilitlemesin); tarih değiştiyse tekrarları işle */
+    fun onPlan() {
+        if (v.ayar.pinOzet.isNotEmpty() && arkaMs > 0 && simdiMs() - arkaMs > 60_000) kilitli = true
+        arkaMs = 0
+        tekrarlariIsle()
+    }
+
+    fun pinDene(pin: String): Boolean { val ok = pinOzeti(pin) == v.ayar.pinOzet; if (ok) kilitli = false; return ok }
+
+    /** null = kilidi kaldır */
+    fun pinKoy(pin: String?) {
+        degistir { it.copy(ayar = it.ayar.copy(pinOzet = pin?.let { p -> pinOzeti(p) } ?: "")) }
+        mesaj = if (pin == null) "PIN kilidi kaldırıldı" else "PIN kilidi kuruldu: açılışta sorulacak"
+    }
+
+    /* ---------------- tekrarlayan işlemler ---------------- */
+
+    /**
+     * Günü gelen tekrarları üretir: otomatik olanlar bugüne kadar işlenir, hatırlatmalılar ONCEDEN gün önce planlı olarak eklenir.
+     * Uzun süre açılmazsa bile bir tekrar en fazla 24 kayıt üretir (taşma olmasın).
+     */
+    fun tekrarlariIsle() {
+        val bugun = Tarih.bugun()
+        var id = v.sonId
+        val yeniIslem = mutableListOf<Islem>()
+        val tekrarlar = v.tekrarlar.map { t ->
+            if (t.durdu) return@map t
+            var s = t.sonraki; var n = 0
+            val sinir = if (t.otomatik) bugun else bugun + ONCEDEN
+            while (s <= sinir && n < 24) {
+                yeniIslem += t.sablon.copy(id = ++id, gun = s, dakika = 0, planli = !t.otomatik, tekrarId = t.id, fotolar = emptyList())
+                s = sonrakiTarih(s, t.siklik, t.gun); n++
+            }
+            if (s == t.sonraki) t else t.copy(sonraki = s)
+        }
+        if (yeniIslem.isEmpty()) return
+        degistir { it.copy(islemler = it.islemler + yeniIslem, tekrarlar = tekrarlar, sonId = id) }
+        val oto = yeniIslem.count { !it.planli }
+        mesaj = listOfNotNull(if (oto > 0) "$oto tekrarlayan işlem kaydedildi" else null, (yeniIslem.size - oto).takeIf { it > 0 }?.let { "$it ödeme yaklaşanlara eklendi" }).joinToString(" · ")
+    }
+
+    /** Kaydedilen işlemden tekrar kurar; ilk sonraki tarih işlemin tarihinden bir dönem sonra */
+    fun tekrarKur(i: Islem, s: Siklik, otomatik: Boolean): Int {
+        val tid = yeniId()
+        val t = Tekrar(tid, i.copy(id = 0, planli = false, fotolar = emptyList(), tekrarId = null), s, sonrakiTarih(i.gun, s), otomatik, Tarih.ymd(i.gun)[2])
+        degistir { it.copy(tekrarlar = it.tekrarlar + t) }
+        tekrarlariIsle()
+        return tid
+    }
+
+    fun tekrar(id: Int?) = v.tekrarlar.firstOrNull { it.id == id }
+
+    fun tekrarDurdur(id: Int, durdu: Boolean) {
+        degistir { veri -> veri.copy(tekrarlar = veri.tekrarlar.map { if (it.id == id) it.copy(durdu = durdu) else it }) }
+        if (!durdu) {
+            // yeniden başlarken geçmiş dönemleri toplu üretmesin: sonraki tarihi bugünden sonraya al
+            val t = tekrar(id) ?: return
+            var s = t.sonraki; while (s < Tarih.bugun()) s = sonrakiTarih(s, t.siklik, t.gun)
+            degistir { veri -> veri.copy(tekrarlar = veri.tekrarlar.map { if (it.id == id) it.copy(sonraki = s) else it }) }
+            tekrarlariIsle()
+        }
+        mesaj = if (durdu) "Tekrar durduruldu" else "Tekrar yeniden başladı"
+    }
+
+    /** Tekrarı siler; henüz ödenmemiş (planlı) kopyaları da kalkar, işlenmiş olanlar kalır */
+    fun tekrarSil(id: Int) {
+        degistir { veri -> veri.copy(tekrarlar = veri.tekrarlar.filter { it.id != id }, islemler = veri.islemler.filter { !(it.tekrarId == id && it.planli) }) }
+        mesaj = "Tekrar silindi"
+    }
+
+    /** Tekrarın tutarını/notunu güncelle (sonraki kayıtlar yeni tutarla gelir) */
+    fun tekrarTutar(id: Int, tutar: Long) {
+        degistir { veri -> veri.copy(tekrarlar = veri.tekrarlar.map { if (it.id == id) it.copy(sablon = it.sablon.copy(tutar = tutar)) else it },
+            islemler = veri.islemler.map { if (it.tekrarId == id && it.planli) it.copy(tutar = tutar) else it }) }
+        mesaj = "Tutar güncellendi"
+    }
+
+    /* ---------------- bütçe ---------------- */
+
+    fun butceKoy(kategoriId: Int, sinir: Long) {
+        degistir { veri -> veri.copy(kategoriler = veri.kategoriler.map { if (it.id == kategoriId) it.copy(butce = sinir.coerceAtLeast(0)) else it }) }
+    }
+
+    /** Bu ayın (ya da verilen ayın) bütçe durumu: yalnız sınırı konmuş gider kategorileri, en dolu önce */
+    fun butceler(ay: Int = Tarih.ayNo(Tarih.bugun())): List<ButceSatir> {
+        val liste = ayIslemleri(ay).filter { it.tur == Tur.GIDER }
+        return v.kategoriler.filter { !it.gelir && it.butce > 0 }
+            .map { k -> ButceSatir(k, liste.filter { it.kategoriId == k.id }.sumOf { it.tutar }, k.butce) }
+            .sortedByDescending { it.oran }
+    }
+
+    fun kategoriHarcama(kategoriId: Int, ay: Int = Tarih.ayNo(Tarih.bugun())): Long =
+        ayIslemleri(ay).filter { it.tur == Tur.GIDER && it.kategoriId == kategoriId }.sumOf { it.tutar }
+
+    /* ---------------- Excel (CSV) ---------------- */
+
+    /**
+     * İşlemleri Excel'in açtığı CSV olarak yazar (UTF-8 BOM, ";" ayraç, Türkçe ondalık virgül).
+     * Planlı (ödenmemiş) kayıtlar "Durum" sütununda ayrılır.
+     */
+    fun csvMetni(aralik: IntRange? = null): String {
+        fun h(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
+        fun tl(k: Long) = (if (k < 0) "-" else "") + "${kotlin.math.abs(k) / 100},${(kotlin.math.abs(k) % 100).toString().padStart(2, '0')}"
+        val sb = StringBuilder("﻿")
+        sb.append(listOf("Tarih", "Tür", "Başlık", "Kategori", "Hesap", "Kişi", "Tutar", "Hesaba etkisi", "Kalemler", "Not", "Durum").joinToString(";") { h(it) }).append("\r\n")
+        v.islemler.filter { aralik == null || it.gun in aralik }
+            .sortedWith(compareBy<Islem> { it.gun }.thenBy { it.dakika }.thenBy { it.id })
+            .forEach { i ->
+                val tur = when (i.tur) {
+                    Tur.GIDER -> "Gider"; Tur.GELIR -> if (isModu) "Satış/Gelir" else "Gelir"; Tur.TRANSFER -> "Transfer"
+                    Tur.VERDIM -> i.personel?.ad ?: if (i.hesapId == null) (if (isModu) "Veresiye satış" else "Verdim") else "Ödeme / borç verme"
+                    Tur.ALDIM -> i.personel?.ad ?: if (i.hesapId == null) (if (isModu) "Veresiye alış" else "Aldım") else "Tahsilat / borç alma"
+                }
+                val hesap = if (i.tur == Tur.TRANSFER) "${hesap(i.hesapId)?.ad ?: ""} → ${hesap(i.hedefHesapId)?.ad ?: ""}" else hesap(i.hesapId)?.ad ?: ""
+                sb.append(listOf(
+                    Tarih.noktali(i.gun), h(tur), h(islemBaslik(i)), h(kategori(i.kategoriId)?.ad ?: ""), h(hesap), h(kisi(i.kisiId)?.ad ?: ""),
+                    tl(i.tutar), tl(isaretliTutar(i)), h(i.kalemler.joinToString(", ") { kalemKisa(it) }), h(i.not), h(if (i.planli) "Ödenmedi (planlı)" else "İşlendi"),
+                ).joinToString(";")).append("\r\n")
+            }
+        return sb.toString()
+    }
+
+    /** CSV'yi yazıp paylaşım menüsünü açar */
+    fun excelPaylas(aralik: IntRange? = null, ek: String = "tum") {
+        val ad = "pdf/HesapDefteri_${ek}_${Tarih.noktali(Tarih.bugun()).replace(".", "-")}.csv"
+        if (Cihaz.dosyaYaz(ad, csvMetni(aralik).encodeToByteArray())) Cihaz.dosyaGonder(ad, "text/csv", null, null)
+        else mesaj = "Dosya yazılamadı"
     }
 
     val mod get() = v.ayar.mod

@@ -40,4 +40,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); AndroidBaglam.etkinlik = WeakReference(this) }
     override fun onPause() { super.onPause(); durum.hemenKaydet() }
+    // Uygulama kilidi + tekrarlayan işlemler: arka plana gidiş / dönüş
+    override fun onStop() { super.onStop(); durum.arkaPlan() }
+    override fun onRestart() { super.onRestart(); durum.onPlan() }
 }

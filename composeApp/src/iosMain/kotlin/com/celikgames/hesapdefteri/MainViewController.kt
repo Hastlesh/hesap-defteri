@@ -3,7 +3,11 @@
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.window.ComposeUIViewController
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
 
 /** iOS uygulamasının giriş noktası (iosApp/Sources/HesapDefteriApp.swift). kopru: Swift'teki iPhone kütüphaneleri köprüsü. */
 fun MainViewController(kopru: IosKopru?) = ComposeUIViewController {
@@ -22,6 +26,10 @@ fun MainViewController(kopru: IosKopru?) = ComposeUIViewController {
                 "gonder" -> d.git(Ekran.KisiE(150, gonder = true))
                 "karsilama" -> d.git(Ekran.Karsilama)
             }
+            // Uygulama kilidi + tekrarlayan işlemler: arka plana gidiş / dönüş
+            val merkez = NSNotificationCenter.defaultCenter
+            merkez.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ -> d.arkaPlan() }
+            merkez.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ -> d.onPlan() }
         }
     }
     App(durum)

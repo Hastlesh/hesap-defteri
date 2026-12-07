@@ -37,6 +37,7 @@ actual object Cihaz {
     actual fun kameraVar(): Boolean = true
     actual fun dosyaOku(ad: String): ByteArray? = java.io.File(kok, ad).takeIf { it.exists() }?.readBytes()
     actual fun dosyaSil(ad: String) { java.io.File(kok, ad).delete() }
+    actual fun dosyaYaz(ad: String, veri: ByteArray): Boolean = runCatching { java.io.File(kok, ad).apply { parentFile?.mkdirs() }.writeBytes(veri) }.isSuccess
     actual fun dosyalar(klasor: String): List<String> = java.io.File(kok, klasor).list()?.map { "$klasor/$it" } ?: emptyList()
     actual fun pdfYaz(belge: PdfBelge, ad: String): Boolean {
         val olcek = 2f

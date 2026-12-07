@@ -33,8 +33,28 @@ enum class Personel(val ad: String, val emoji: String) {
 @Serializable
 data class Hesap(val id: Int, val ad: String, val tur: HesapTuru = HesapTuru.NAKIT, val baslangic: Long = 0, val arsiv: Boolean = false)
 
+/** butce: yalnız gider kategorisinde aylık harcama sınırı (kuruş, 0 = yok) */
 @Serializable
-data class Kategori(val id: Int, val ad: String, val emoji: String, val gelir: Boolean, val renk: Int = 0)
+data class Kategori(val id: Int, val ad: String, val emoji: String, val gelir: Boolean, val renk: Int = 0, val butce: Long = 0)
+
+/** Tekrarlayan işlemin sıklığı */
+enum class Siklik(val ad: String, val kisa: String) { HAFTALIK("Her hafta", "haftalık"), AYLIK("Her ay", "aylık"), YILLIK("Her yıl", "yıllık") }
+
+/**
+ * Tekrarlayan işlem (kira, fatura, maaş, abonelik…).
+ * sablon: kaydedilecek işlemin kalıbı (id 0). sonraki: henüz üretilmemiş ilk tarih.
+ * otomatik = true → günü gelince sormadan işlenir · false → birkaç gün önceden "Yaklaşan ödemeler"e düşer, "Ödendi" ile işlenir.
+ * gun: aylık/yıllıkta ayın günü (31 → kısa aylarda ayın son günü).
+ */
+@Serializable
+data class Tekrar(val id: Int, val sablon: Islem, val siklik: Siklik, val sonraki: Int, val otomatik: Boolean = false, val gun: Int = 1, val durdu: Boolean = false)
+
+/** Sıklığa göre bir sonraki tarih; ayın günü (ayGunu) korunur, kısa ayda ayın son gününe çekilir */
+fun sonrakiTarih(g: Int, s: Siklik, ayGunu: Int = Tarih.ymd(g)[2]): Int = when (s) {
+    Siklik.HAFTALIK -> g + 7
+    Siklik.AYLIK -> { val ay = Tarih.ayNo(g) + 1; minOf(Tarih.ayBasi(ay) + ayGunu - 1, Tarih.aySonu(ay)) }
+    Siklik.YILLIK -> { val ay = Tarih.ayNo(g) + 12; minOf(Tarih.ayBasi(ay) + ayGunu - 1, Tarih.aySonu(ay)) }
+}
 
 @Serializable
 data class Kisi(
@@ -124,6 +144,8 @@ data class Islem(
     val indirim: Long = 0,
     /** kalemli işlemde: eklenen KDV yüzdesi (0 = yok) */
     val kdv: Int = 0,
+    /** tekrarlayan işlemden üretildiyse onun kimliği */
+    val tekrarId: Int? = null,
 )
 
 /** Kalemli tutar: ara toplam − indirim, üstüne KDV */
@@ -139,6 +161,8 @@ data class Ayarlar(
     val ad: String = "",
     val para: String = "₺",
     val tema: String = "",
+    /** uygulama kilidi: 4 haneli PIN'in özeti (boş = kilit yok). PIN'in kendisi saklanmaz. */
+    val pinOzet: String = "",
 )
 
 @Serializable
@@ -150,7 +174,57 @@ data class Veri(
     val urunler: List<Urun> = emptyList(),
     val islemler: List<Islem> = emptyList(),
     val sonId: Int = 0,
+    val tekrarlar: List<Tekrar> = emptyList(),
 )
+
+/** PIN özeti (FNV-1a 64, sabit tuzla, 2000 tur). Telefonda saklanan yalnız bu; PIN'i göstermeye yetmez, kilit içindir. */
+fun pinOzeti(pin: String): String {
+    var h = -0x340d631b7bdddcdbL
+    repeat(2000) { tur -> for (c in "hd-kilit:$tur:$pin") { h = h xor c.code.toLong(); h *= 0x100000001b3L } }
+    return h.toULong().toString(16)
+}
+
+/**
+ * Tutar kutusunda basit hesap: "120+35,5*2", "1.250 - 300", "3x45" → kuruş.
+ * Türkçe yazım (nokta binlik, virgül kuruş); + − × ÷ ve parantez. Hesap değilse Para.oku gibi davranır.
+ */
+fun tutarHesapla(metin: String): Long? {
+    val s = metin.replace(" ", "").replace('x', '*').replace('X', '*').replace('×', '*').replace('÷', '/').replace('−', '-')
+    if (s.none { it in "+-*/()" }) return Para.oku(s)
+    var i = 0
+    fun sayi(): Double? {
+        val b = i
+        while (i < s.length && (s[i].isDigit() || s[i] == ',' || s[i] == '.')) i++
+        return Para.oku(s.substring(b, i))?.let { it / 100.0 }
+    }
+    lateinit var ifade: () -> Double?
+    fun oge(): Double? = when {
+        i < s.length && s[i] == '(' -> { i++; val v = ifade(); if (i < s.length && s[i] == ')') { i++; v } else null }
+        i < s.length && s[i] == '-' -> { i++; oge()?.let { -it } }
+        else -> sayi()
+    }
+    fun terim(): Double? {
+        var v = oge() ?: return null
+        while (i < s.length && (s[i] == '*' || s[i] == '/')) {
+            val op = s[i++]; val r = oge() ?: return null
+            v = if (op == '*') v * r else { if (r == 0.0) return null; v / r }
+        }
+        return v
+    }
+    ifade = {
+        var v = terim()
+        while (v != null && i < s.length && (s[i] == '+' || s[i] == '-')) {
+            val op = s[i++]; val r = terim(); v = if (r == null) null else if (op == '+') v + r else v - r
+        }
+        v
+    }
+    val sonuc = ifade() ?: return null
+    if (i != s.length || sonuc < 0 || sonuc > 1e12) return null
+    return kotlin.math.round(sonuc * 100).toLong()
+}
+
+/** Yazılanda işlem işareti var mı (sonucu göstermek için) */
+fun hesapMi(metin: String): Boolean = metin.trim().drop(1).any { it in "+-*/x×÷" }
 
 /* ------------------------------------------------------------ hazır kategoriler */
 

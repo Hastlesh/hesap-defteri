@@ -102,6 +102,7 @@ actual object Cihaz {
 
     actual fun dosyaOku(ad: String): ByteArray? = runCatching { dosya(ad).takeIf { it.exists() }?.readBytes() }.getOrNull()
     actual fun dosyaSil(ad: String) { runCatching { dosya(ad).delete() } }
+    actual fun dosyaYaz(ad: String, veri: ByteArray): Boolean = runCatching { dosya(ad).apply { parentFile?.mkdirs() }.writeBytes(veri) }.isSuccess
     actual fun dosyalar(klasor: String): List<String> = dosya(klasor).list()?.map { "$klasor/$it" } ?: emptyList()
 
     /* ---------------- PDF ---------------- */

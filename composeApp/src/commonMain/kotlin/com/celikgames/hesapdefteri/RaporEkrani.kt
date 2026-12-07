@@ -43,6 +43,8 @@ fun RaporEkrani(d: UygulamaDurum) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Baslik("Rapor", Modifier.weight(1f), 24.sp)
+            // Seçili dönemin işlemleri Excel'de açılan tablo dosyası olarak
+            androidx.compose.material3.TextButton({ d.excelPaylas(r, d.donem.name) }) { Text("📊 Excel", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
             IconButton({ paylas(raporMetni(d, r, gelir, gider)) }) { Icon(Icons.Rounded.Share, "Raporu paylaş") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

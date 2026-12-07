@@ -30,6 +30,16 @@ fun AyarlarEkrani(d: UygulamaDurum) {
     var ad by remember { mutableStateOf(d.v.ayar.ad) }
     var yukle by remember { mutableStateOf(false) }
     var sifirlaSor by remember { mutableStateOf(false) }
+    var pinKoy by remember { mutableStateOf(false) }
+    var kilitKaldir by remember { mutableStateOf(false) }
+    if (pinKoy) PinKoyPencere(d) { pinKoy = false }
+    if (kilitKaldir) AlertDialog(
+        onDismissRequest = { kilitKaldir = false },
+        title = { Text("Kilit kaldırılsın mı?") },
+        text = { Text("Uygulama açılırken artık PIN sorulmayacak.") },
+        confirmButton = { TextButton({ d.pinKoy(null); kilitKaldir = false }) { Text("Kaldır", color = Renk.Gider) } },
+        dismissButton = { TextButton({ kilitKaldir = false }) { Text("Vazgeç") } },
+    )
     Column(Modifier.fillMaxSize()) {
         UstCubuk("Ayarlar ve yedek", { d.ayar { it.copy(ad = ad.trim()) }; d.kapat() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -41,6 +51,19 @@ fun AyarlarEkrani(d: UygulamaDurum) {
             Soluk(if (d.isModu) "İş modunda stok, müşteri/tedarikçi ve veresiye satış öne çıkar." else "Ev modunda gelir-gider ve kişisel borç-alacak öne çıkar. Kayıtların değişmez.", boyut = 13.sp)
 
             OutlinedTextField(ad, { ad = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (d.isModu) "İşletme adı" else "Ad") })
+
+            BolumBaslik("Uygulama kilidi")
+            Kart {
+                val acik = d.v.ayar.pinOzet.isNotEmpty()
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (acik) "🔒 PIN kilidi kullanılıyor" else "🔓 Kilit yok", fontWeight = FontWeight.SemiBold)
+                        Soluk("Telefonun başkasının elindeyken kayıtların görünmesin: açılışta 4 haneli PIN sorulur.", boyut = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(acik, { if (it) pinKoy = true else kilitKaldir = true })
+                }
+                if (acik) { Spacer(Modifier.height(8.dp)); IkinciDugme("PIN'i değiştir") { pinKoy = true } }
+            }
 
             BolumBaslik("Görünüm")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -60,6 +83,8 @@ fun AyarlarEkrani(d: UygulamaDurum) {
                 IkinciDugme("📤 Yedeği paylaş (${d.v.islemler.size} işlem)") { paylas(d.yedekMetni()) }
                 Spacer(Modifier.height(8.dp))
                 IkinciDugme("📥 Yedekten yükle") { yukle = true }
+                Spacer(Modifier.height(8.dp))
+                IkinciDugme("📊 Excel'e aktar (tablo dosyası)") { d.excelPaylas() }
             }
 
             BolumBaslik("Tehlikeli bölge")
