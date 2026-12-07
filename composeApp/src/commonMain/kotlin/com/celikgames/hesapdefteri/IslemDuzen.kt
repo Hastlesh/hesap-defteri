@@ -98,6 +98,9 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     var ileriSor by remember { mutableStateOf(false) }
     var ileriOnay by remember { mutableStateOf(false) }
     var hata by remember { mutableStateOf<String?>(null) }
+    /** kolay görünüm: fiş, birimli hesap, "henüz ödenmedi", tekrar "Daha fazla seçenek"in altında */
+    val kolay = d.kolay
+    var ekAcik by e.tut("ekAcik") { mutableStateOf(ilk.fotolar.isNotEmpty() || ilk.planli || ilk.tekrarId != null) }
 
     val renk = turRengi(tur)
     val urunlu = tur != Tur.TRANSFER && personel == null
@@ -126,7 +129,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
         // tekrarlayan işlemin ilk kaydı ileri tarihli olabilir (ör. ayın 1'indeki kira): sormadan yaklaşanlara düşer
         val tekrarli = islem == null && siklik != null && personel == null
         if (tekrarli && gun > Tarih.bugun()) planli = true
-        if (gun > Tarih.bugun() && !(planli && personel == null && tur != Tur.TRANSFER) && !ileriOnay) { ileriSor = true; return }
+        if (gun > Tarih.bugun() && !(planli && personel == null && tur != Tur.TRANSFER) && !ileriOnay) { ileriSor = true; ekAcik = true; return }
         val kayit =
             Islem(
                 id = islem?.id ?: 0, tur = tur, tutar = tutar!!, gun = gun, dakika = islem?.dakika ?: Tarih.simdiDakika(),
@@ -156,35 +159,81 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             personel == Personel.MAAS -> when (ucretTipi) { UcretTipi.GUNLUK -> "Yevmiye yaz"; UcretTipi.HAFTALIK -> "Haftalık ücret yaz"; UcretTipi.AYLIK -> "Maaş yaz" }
             personel == Personel.PRIM -> "Prim / ek ödeme"
             personel == Personel.ODEME -> if (ucretTipi == UcretTipi.AYLIK) "Maaş öde" else "Ücret öde"
+            kolay && on != null -> kolayBaslik(tur, hesapId != null, d.isModu)
+            kolay -> "Yeni kayıt"
             else -> "Yeni işlem"
+        }.let { if (kolay && islem != null && personel == null) "Kaydı düzelt" else it }
+        fun turSec(t: Tur) {
+            tur = t
+            if ((t == Tur.GELIR || t == Tur.GIDER || t == Tur.TRANSFER) && hesapId == null) hesapId = hesaplar.firstOrNull()?.id
+            if (kategoriId != null && d.kategori(kategoriId)?.gelir != (t == Tur.GELIR)) kategoriId = null
+        }
+        // Birimli hesap: kg / gram / metre / adet… fiyat × miktar = tutar
+        val birimliBolum: @Composable () -> Unit = {
+            val stoklu = d.isModu && d.v.urunler.isNotEmpty()
+            if (formlar.isEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Kart(Modifier.weight(1f), onClick = { formlar += yeniForm() }, ic = 12.dp, renk = renk.copy(alpha = 0.07f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EmojiKutu("🧮", renk.copy(alpha = 0.15f), 36.dp); Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(if (kolay) "Kilo / adet hesapla" else "Birimli hesapla", fontWeight = FontWeight.Bold, color = renk)
+                                Soluk(if (kolay) "Ör. 3 kg × 120 ₺ — tutarı kendisi bulur" else "kg, gram, metre, adet… fiyat × miktar", boyut = 12.sp)
+                            }
+                        }
+                    }
+                    if (stoklu) Kart(Modifier.weight(0.62f), onClick = { urunSec = true }, ic = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EmojiKutu("📦", MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), 36.dp); Spacer(Modifier.width(8.dp))
+                            Text(if (kolay) "Ürünlerimden" else "Stoktan", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    BolumBaslik(if (alis) "Alınanlar" else "Verilenler / satılanlar")
+                    formlar.forEachIndexed { idx, f ->
+                        androidx.compose.runtime.key(f) {
+                            KalemKart(d, f, alis, kisiId, islem?.id, renk) { formlar.removeAt(idx) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecimHap("+ Satır ekle", false, renk) { formlar += yeniForm() }
+                        if (stoklu) SecimHap("📦 Stoktan ürün", false, renk) { urunSec = true }
+                    }
+                    if (kalemli) KalemToplamKart(d, araToplam, indirimMetin, { indirimMetin = it }, kdv, { kdv = it }, renk)
+                }
+            }
+        }
+        val notAlani: @Composable () -> Unit = {
+            OutlinedTextField(not, { not = it.take(200) }, Modifier.fillMaxWidth(), label = { Text(if (kolay) "Not (istersen yaz)" else "Not (isteğe bağlı)") }, maxLines = 3)
         }
         UstCubuk(baslik, { d.kapat() }) {
             if (islem != null) IconButton({ silSor = true }) { Icon(Icons.Rounded.DeleteOutline, "Sil", tint = Renk.Gider) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Tür (çalışan hareketinde sabit)
-            if (personel == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tur.entries.forEach { t ->
-                    SecimHap(turAdi(t, d.isModu), tur == t, turRengi(t)) {
-                        tur = t
-                        if ((t == Tur.GELIR || t == Tur.GIDER || t == Tur.TRANSFER) && hesapId == null) hesapId = hesaplar.firstOrNull()?.id
-                        if (kategoriId != null && d.kategori(kategoriId)?.gelir != (t == Tur.GELIR)) kategoriId = null
-                    }
+            if (personel == null) {
+                // kolay görünüm: yeni kayıtta büyük kutucuklar; düğmeden hazır geldiyse tür zaten belli (başlıkta yazar)
+                if (kolay && islem == null) { if (on == null) KolayTurSecici(d, tur, ::turRengi) { turSec(it) } }
+                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tur.entries.forEach { t -> SecimHap(if (kolay) kolayTur(t, d.isModu).first else turAdi(t, d.isModu), tur == t, turRengi(t)) { turSec(t) } }
                 }
             }
-            Soluk(personel?.let { personelAciklama(it, ucretTipi) } ?: turAciklama(d, tur, hesapId), boyut = 13.sp)
+            if (kolay && personel == null) Text(kolayAciklama(d, tur, hesapId), fontSize = 14.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Soluk(personel?.let { personelAciklama(it, ucretTipi) } ?: turAciklama(d, tur, hesapId), boyut = 13.sp)
 
             // Tutar
             if (!satirli) {
                 OutlinedTextField(
                     tutarMetin, { s -> tutarMetin = s.filter { it.isDigit() || it in ",.+-*/x×÷() " }.take(40) },
                     Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Tutar (${d.v.ayar.para})") },
+                    label = { Text(if (kolay) "Ne kadar? (${d.v.ayar.para})" else "Tutar (${d.v.ayar.para})") },
                     textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, color = renk),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                // Hesap makinesi: sayı klavyesinde işaret olmadığı için düğmeyle eklenir
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Hesap makinesi: sayı klavyesinde işaret olmadığı için düğmeyle eklenir (kolay görünümde "Daha fazla seçenek"le)
+                if (!kolay || ekAcik || hesapMi(tutarMetin)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf("+" to "+", "−" to "-", "×" to "*", "÷" to "/").forEach { (g, k) ->
                         SecimHap(g, false, renk, Modifier.width(48.dp)) { if (tutarMetin.isNotBlank() && tutarMetin.last() !in "+-*/") tutarMetin += k }
                     }
@@ -203,61 +252,28 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 }
             }
 
-            // Birimli hesap: kg / gram / metre / adet… fiyat × miktar = tutar
-            if (urunlu) {
-                val stoklu = d.isModu && d.v.urunler.isNotEmpty()
-                if (formlar.isEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Kart(Modifier.weight(1f), onClick = { formlar += yeniForm() }, ic = 12.dp, renk = renk.copy(alpha = 0.07f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                EmojiKutu("🧮", renk.copy(alpha = 0.15f), 36.dp); Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text("Birimli hesapla", fontWeight = FontWeight.Bold, color = renk)
-                                    Soluk("kg, gram, metre, adet… fiyat × miktar", boyut = 12.sp)
-                                }
-                            }
-                        }
-                        if (stoklu) Kart(Modifier.weight(0.62f), onClick = { urunSec = true }, ic = 12.dp) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                EmojiKutu("📦", MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), 36.dp); Spacer(Modifier.width(8.dp))
-                                Text("Stoktan", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                } else {
-                    BolumBaslik(if (alis) "Alınanlar" else "Verilenler / satılanlar")
-                    formlar.forEachIndexed { idx, f ->
-                        androidx.compose.runtime.key(f) {
-                            KalemKart(d, f, alis, kisiId, islem?.id, renk) { formlar.removeAt(idx) }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecimHap("+ Satır ekle", false, renk) { formlar += yeniForm() }
-                        if (stoklu) SecimHap("📦 Stoktan ürün", false, renk) { urunSec = true }
-                    }
-                    if (kalemli) KalemToplamKart(d, araToplam, indirimMetin, { indirimMetin = it }, kdv, { kdv = it }, renk)
-                }
-            }
+            // Birimli hesap (kolay görünümde satır yoksa "Daha fazla seçenek"in altında)
+            if (urunlu && (!kolay || formlar.isNotEmpty())) birimliBolum()
 
             // Kişi
             if (tur == Tur.VERDIM || tur == Tur.ALDIM) {
-                BolumBaslik(if (personel != null) "Çalışan" else if (d.isModu) "Müşteri / tedarikçi" else "Kişi")
+                BolumBaslik(if (personel != null) "Çalışan" else if (kolay) (if (tur == Tur.VERDIM) "Kime?" else "Kimden?") else if (d.isModu) "Müşteri / tedarikçi" else "Kişi")
                 val k = d.kisi(kisiId)
-                Kart(onClick = { kisiSec = true }, ic = 12.dp) {
+                Kart(onClick = { kisiSec = true }, ic = 12.dp, renk = if (kolay && k == null) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (k != null) { HarfYuvarlak(k.ad, Renk.Alacak, 38.dp); Spacer(Modifier.width(10.dp)) }
                         Column(Modifier.weight(1f)) {
-                            Text(k?.ad ?: "Kişi seç", fontWeight = FontWeight.SemiBold, color = if (k == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            Text(k?.ad ?: if (kolay) "👆 Kişi seçmek için dokun" else "Kişi seç", fontWeight = FontWeight.SemiBold, color = if (k == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             if (k != null) { val b = d.kisiBakiye(k.id); Soluk(bakiyeYazi(b, d.isModu, k.calisan), boyut = 12.5.sp) }
                         }
-                        Text("Değiştir", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                        if (!kolay || k != null) Text("Değiştir", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                     }
                 }
             }
 
             // Kategori
             if (tur == Tur.GELIR || tur == Tur.GIDER) {
-                BolumBaslik("Kategori", "Düzenle") { d.git(Ekran.Kategoriler) }
+                BolumBaslik(if (kolay) (if (tur == Tur.GIDER) "Neye harcadın?" else "Ne için geldi?") else "Kategori", "Düzenle") { d.git(Ekran.Kategoriler) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     d.v.kategoriler.filter { it.gelir == (tur == Tur.GELIR) }.forEach { k ->
                         SecimHap("${k.emoji} ${k.ad}", kategoriId == k.id, Renk.kat(k.renk)) { kategoriId = if (kategoriId == k.id) null else k.id }
@@ -277,20 +293,36 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             }
 
             // Hesap (maaş/prim yazımında para çıkmaz: hesap yok)
-            if (!maasYazimi) BolumBaslik(if (tur == Tur.TRANSFER) "Nereden" else if (personel != null) "Hangi hesaptan" else "Hesap")
-            if (!maasYazimi) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if ((tur == Tur.VERDIM || tur == Tur.ALDIM) && personel == null) SecimHap(if (d.isModu) "Veresiye (kasaya işleme)" else "Hesaba işleme", hesapId == null, Renk.Alacak) { hesapId = null }
+            // kolay görünümde düğmeden hazır gelen veresiye/borç kaydında para sorulmaz (veresiye olduğu belli);
+            // parayla gelen kayıtta (ör. "Müşteri ödedi") "para girmedi" seçeneği gösterilmez
+            val kisiTuru = (tur == Tur.VERDIM || tur == Tur.ALDIM) && personel == null
+            val hazir = kolay && islem == null && on != null && kisiTuru
+            val hesapGizli = maasYazimi || (hazir && on?.hesapId == null)
+            if (!hesapGizli) BolumBaslik(
+                if (kolay) when {
+                    tur == Tur.TRANSFER -> "Nereden aldın?"
+                    personel != null || tur == Tur.VERDIM -> "Para nereden çıktı?"
+                    tur == Tur.GIDER -> "Hangi paradan ödedin?"
+                    else -> "Para nereye girdi?"
+                } else if (tur == Tur.TRANSFER) "Nereden" else if (personel != null) "Hangi hesaptan" else "Hesap",
+            )
+            if (!hesapGizli) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (kisiTuru && !hazir) SecimHap(
+                    if (kolay) (if (tur == Tur.VERDIM) "🚫 Para çıkmadı (veresiye)" else "🚫 Para girmedi (veresiye)")
+                    else if (d.isModu) "Veresiye (kasaya işleme)" else "Hesaba işleme",
+                    hesapId == null, Renk.Alacak,
+                ) { hesapId = null }
                 hesaplar.forEach { h -> SecimHap("${h.tur.emoji} ${h.ad}", hesapId == h.id) { hesapId = h.id } }
             }
             if (tur == Tur.TRANSFER) {
-                BolumBaslik("Nereye")
+                BolumBaslik(if (kolay) "Nereye koydun?" else "Nereye")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     hesaplar.forEach { h -> SecimHap("${h.tur.emoji} ${h.ad}", hedefId == h.id, Renk.Mor) { hedefId = h.id } }
                 }
             }
 
             // Tarih
-            BolumBaslik("Tarih")
+            BolumBaslik(if (kolay) "Ne zaman?" else "Tarih")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val b = Tarih.bugun()
                 SecimHap("Dün", gun == b - 1) { gun = b - 1 }
@@ -308,11 +340,23 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             if (ileri > 0 && !planli) Text("⚠️ ${Tarih.uzun(gun)} — bugünden $ileri gün sonra. Geçmiş bir alışsa takvimde AYI kontrol et.", color = Renk.Gider, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             else Soluk(Tarih.uzun(gun), boyut = 13.sp)
 
+            // Kolay görünüm: not hemen burada, gerisi "Daha fazla seçenek"te
+            if (kolay) {
+                notAlani()
+                if (!ekAcik) KolayGenisDugme(
+                    "⚙️", "Daha fazla seçenek",
+                    if (personel != null) "Fiş fotoğrafı" else "Fiş fotoğrafı, kilo/adet hesabı, sonra ödenecek, her ay tekrarla",
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                ) { ekAcik = true }
+                else Soluk("⚙️ Daha fazla seçenek", boyut = 13.sp)
+            }
+            if (kolay && ekAcik && urunlu && formlar.isEmpty()) birimliBolum()
+
             // Fiş / fatura fotoğrafları
-            FisBolumu(fotolar)
+            if (!kolay || ekAcik) FisBolumu(fotolar)
 
             // Planlı
-            if (tur != Tur.TRANSFER && personel == null) {
+            if ((!kolay || ekAcik) && tur != Tur.TRANSFER && personel == null) {
                 Kart(ic = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -325,7 +369,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
             }
 
             // Tekrarla (yalnız yeni işlemde; düzenlemede tekrar bilgisi gösterilir)
-            if (personel == null) {
+            if ((!kolay || ekAcik || islem?.tekrarId != null) && personel == null) {
                 val tk = d.tekrar(islem?.tekrarId)
                 if (islem != null) {
                     if (tk != null) Kart(onClick = { d.git(Ekran.Tekrarlar) }, ic = 12.dp, renk = Renk.Mor.copy(alpha = 0.08f)) {
@@ -354,7 +398,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 }
             }
 
-            OutlinedTextField(not, { not = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Not (isteğe bağlı)") }, maxLines = 3)
+            if (!kolay) notAlani()
             hata?.let { Text("⚠️ $it", color = Renk.Gider, fontWeight = FontWeight.Bold) }
             Spacer(Modifier.height(8.dp))
         }

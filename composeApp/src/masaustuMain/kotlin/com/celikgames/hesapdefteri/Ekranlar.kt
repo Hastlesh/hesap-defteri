@@ -80,6 +80,20 @@ fun main(args: Array<String>) {
         "41_gunlukcu" to (Ornek.veri(Mod.IS) to { d -> val id = tipliCalisanlar(d); d.git(Ekran.KisiE(id)) }),
         "42_gunlukcu_pdf" to (Ornek.veri(Mod.IS) to { d -> val id = tipliCalisanlar(d); Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(id)!!, d.donemAraligi(Donem.BuAy), false), "gunlukcu.pdf"); d.git(Ekran.KisiE(id)) }),
         "38_daha_ev" to (Ornek.veri(Mod.EV) to { d -> butceKur(d); ornekTekrarlar(d); d.sekme = Sekme.Daha }),
+    // Kolay görünüm (varsayılan) ve karşılaştırma için ayrıntılı görünüm
+    "50_kolay_ozet_ev_uzun" to (Ornek.veri(Mod.EV) to { _ -> }),
+    "51_kolay_ozet_is_uzun" to (Ornek.veri(Mod.IS) to { _ -> }),
+    "52_kolay_yeni_kayit_uzun" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.IslemDuzen(null)) }),
+    "53_kolay_para_harcadim" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER))) }),
+    "54_kolay_veresiye_sattim" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM))) }),
+    "55_kolay_daha_fazla_uzun" to (Ornek.veri(Mod.EV) to { d -> val e = Ekran.IslemDuzen(null, bos(Tur.GIDER)); e.bellek["ekAcik"] = androidx.compose.runtime.mutableStateOf(true); d.git(e) }),
+    "56_kolay_kisi" to (Ornek.veri(Mod.IS) to { d -> d.git(Ekran.KisiE(150)) }),
+    "56_kolay_kisi_ev" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.KisiE(d.v.kisiler.first { !it.calisan }.id)) }),
+    "57_kolay_kisiden_borc_ev" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = d.v.kisiler.first { !it.calisan }.id))) }),
+    "57_kolay_kisiler" to (Ornek.veri(Mod.IS) to { d -> d.sekme = Sekme.Kisiler }),
+    "58_kolay_ayarlar" to (Ornek.veri(Mod.EV) to { d -> d.git(Ekran.Ayarlar) }),
+    "59_kolay_kapali_ozet" to (Ornek.veri(Mod.IS) to { d -> d.ayar { it.copy(kolay = false) } }),
+    "60_kolay_ozet_anladim" to (Ornek.veri(Mod.EV) to { d -> d.ayar { it.copy(yardimKapali = true) } }),
         "21_pdf" to (fisliVeri() to { d ->
             fisResmiYaz()
             Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(150)!!, null, true), "musteri.pdf")

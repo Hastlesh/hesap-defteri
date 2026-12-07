@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun DahaEkrani(d: UygulamaDurum) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Baslik("Daha fazla", Modifier.padding(top = 10.dp), 24.sp)
+        Baslik(if (d.kolay) "Diğer" else "Daha fazla", Modifier.padding(top = 10.dp), 24.sp)
         MenuSatiri("🏦", "Hesaplar", "Kasa, banka, kart bakiyeleri") { d.git(Ekran.Hesaplar) }
         if (d.isModu) MenuSatiri("📦", "Stok / Ürünler", "${d.v.urunler.size} ürün · satışta stok kendiliğinden düşer") { d.git(Ekran.Stok) }
         MenuSatiri("👷", "Çalışanlar", if (d.calisanlar.isEmpty()) "Avans, maaş ve prim takibi" else "${d.calisanlar.size} çalışan · avans, maaş, prim") { d.git(Ekran.Calisanlar) }
@@ -52,7 +52,7 @@ fun DahaEkrani(d: UygulamaDurum) {
         MenuSatiri("🎯", "Aylık bütçe", d.butceler().let { l -> if (l.isEmpty()) "Kategoriye harcama sınırı koy, aşınca uyarsın" else "${l.size} kategoride sınır · ${l.count { it.oran >= 1f }} aşıldı" }) { d.git(Ekran.Butce) }
         MenuSatiri("🏷️", "Kategoriler", "Gelir ve gider kategorileri") { d.git(Ekran.Kategoriler) }
         MenuSatiri("📊", "Excel'e aktar", "Tüm işlemler tablo dosyası olarak (${d.v.islemler.size} işlem)") { d.excelPaylas() }
-        MenuSatiri("⚙️", "Ayarlar ve yedek", "Kilit (PIN), kullanım tipi, tema, para birimi, yedekleme") { d.git(Ekran.Ayarlar) }
+        MenuSatiri("⚙️", "Ayarlar ve yedek", if (d.kolay) "Kolay / ayrıntılı görünüm, kilit (PIN), yedekleme" else "Kilit (PIN), kullanım tipi, tema, para birimi, yedekleme") { d.git(Ekran.Ayarlar) }
         MenuSatiri("⭐", "Uygulamayı puanla", "Beğendiysen mağazada puan ver") { magazaSayfasiAc() }
         MenuSatiri("📣", "Arkadaşına öner", "Hesap Defteri'ni paylaş") { paylas("Gelir, gider, veresiye ve stok takibi için Hesap Defteri'ni kullanıyorum. Ücretsiz, hesap gerekmiyor.") }
         Spacer(Modifier.height(4.dp))

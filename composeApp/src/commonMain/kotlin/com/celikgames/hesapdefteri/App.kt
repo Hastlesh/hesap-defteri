@@ -70,13 +70,14 @@ fun App(d: UygulamaDurum) {
                         }
                     }
                     // Yeni işlem düğmesi (Özet ve İşlemler sekmelerinde)
-                    if (d.ekran is Ekran.Ana && (d.sekme == Sekme.Ozet || d.sekme == Sekme.Islemler)) {
+                    // (kolay görünümde Özet'te büyük düğmeler var; orada gizli)
+                    if (d.ekran is Ekran.Ana && ((d.sekme == Sekme.Ozet && !d.kolay) || d.sekme == Sekme.Islemler)) {
                         ExtendedFloatingActionButton(
                             onClick = { d.git(Ekran.IslemDuzen(null)) },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                             containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White,
                             icon = { Icon(Icons.Rounded.Add, null) },
-                            text = { Text("Yeni işlem", fontWeight = FontWeight.Bold) },
+                            text = { Text(if (d.kolay) "Yeni kayıt" else "Yeni işlem", fontWeight = FontWeight.Bold) },
                         )
                     }
                     d.mesaj?.let { m ->
@@ -90,7 +91,13 @@ fun App(d: UygulamaDurum) {
                         Sekme.entries.forEach { s ->
                             NavigationBarItem(
                                 selected = d.sekme == s, onClick = { d.sekme = s },
-                                label = { Text(if (s == Sekme.Kisiler) (if (d.isModu) "Cariler" else "Borçlar") else s.ad, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        if (d.kolay) when (s) { Sekme.Ozet -> "Ana sayfa"; Sekme.Islemler -> "Kayıtlar"; Sekme.Kisiler -> "Kişiler"; Sekme.Rapor -> "Rapor"; Sekme.Daha -> "Diğer" }
+                                        else if (s == Sekme.Kisiler) (if (d.isModu) "Cariler" else "Borçlar") else s.ad,
+                                        maxLines = 1,
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
                                 icon = {
                                     Icon(when (s) {

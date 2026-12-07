@@ -66,14 +66,20 @@ fun KisilerEkrani(d: UygulamaDurum) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Baslik(if (d.isModu) "Cari hesaplar" else "Borç / Alacak", Modifier.weight(1f), 24.sp)
+                Baslik(if (d.kolay) (if (d.isModu) "Müşteri ve tedarikçiler" else "Kim kime borçlu?") else if (d.isModu) "Cari hesaplar" else "Borç / Alacak", Modifier.weight(1f), 24.sp)
                 IconButton({ yeni = true }) { Icon(Icons.Rounded.PersonAdd, "Kişi ekle", tint = MaterialTheme.colorScheme.primary) }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Kart(Modifier.weight(1f)) { Soluk("Toplam alacak", boyut = 13.sp); Text(Para.yaz(d.toplamAlacak()), color = Renk.Alacak, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp) }
-                Kart(Modifier.weight(1f)) { Soluk("Toplam borç", boyut = 13.sp); Text(Para.yaz(d.toplamBorc()), color = Renk.Borc, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp) }
+                Kart(Modifier.weight(1f)) { Soluk(if (d.kolay) "Bana borçlu olanlar" else "Toplam alacak", boyut = 13.sp); Text(Para.yaz(d.toplamAlacak()), color = Renk.Alacak, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp) }
+                Kart(Modifier.weight(1f)) { Soluk(if (d.kolay) "Benim borçlarım" else "Toplam borç", boyut = 13.sp); Text(Para.yaz(d.toplamBorc()), color = Renk.Borc, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp) }
+            }
+        }
+        if (d.kolay && d.v.kisiler.isNotEmpty()) item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Soluk("Birine dokun: ne verdin, ne aldın, hepsi orada.", boyut = 13.sp, modifier = Modifier.weight(1f))
+                SecimHap("➕ Kişi ekle", false) { yeni = true }
             }
         }
         item { OutlinedTextField(ara, { ara = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Ara: ad ya da telefon") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }) }
@@ -102,7 +108,11 @@ fun KisilerEkrani(d: UygulamaDurum) {
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(Para.yaz(kotlin.math.abs(b)), fontWeight = FontWeight.ExtraBold, color = when { b > 0 -> Renk.Alacak; b < 0 -> Renk.Borc; else -> MaterialTheme.colorScheme.onSurfaceVariant })
-                        Soluk(when { b > 0 -> if (k.calisan) "avans" else "alacak"; b < 0 -> if (k.calisan) "ödenecek" else "borç"; else -> "kapalı" }, boyut = 12.sp)
+                        Soluk(
+                            if (d.kolay) when { b > 0 -> if (k.calisan) "avans verdin" else "sana borçlu"; b < 0 -> if (k.calisan) "ödeyeceksin" else "sen borçlusun"; else -> "borç yok" }
+                            else when { b > 0 -> if (k.calisan) "avans" else "alacak"; b < 0 -> if (k.calisan) "ödenecek" else "borç"; else -> "kapalı" },
+                            boyut = 12.sp,
+                        )
                     }
                 }
             }
@@ -158,8 +168,12 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         EmojiKutu("📄", Renk.Gelir.copy(alpha = 0.18f), 38.dp); Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Ekstre gönder", fontWeight = FontWeight.Bold, color = Renk.Gelir)
-                            Soluk(if (whatsappNo(k.tel) != null) "PDF ya da mesaj olarak doğrudan WhatsApp'tan" else "PDF hazırla, WhatsApp'tan ya da başka yolla gönder", boyut = 12.5.sp)
+                            Text(if (d.kolay) "Hesabını ona gönder" else "Ekstre gönder", fontWeight = FontWeight.Bold, color = Renk.Gelir)
+                            Soluk(
+                                if (d.kolay) "Ne kadar borçlu olduğunu WhatsApp'tan yolla"
+                                else if (whatsappNo(k.tel) != null) "PDF ya da mesaj olarak doğrudan WhatsApp'tan" else "PDF hazırla, WhatsApp'tan ya da başka yolla gönder",
+                                boyut = 12.5.sp,
+                            )
                         }
                     }
                 }
@@ -191,21 +205,42 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
                     UcretTipi.HAFTALIK -> "Hafta sonunda \"Haftalık yaz\" ile ücretini hesabına işle; avanslar kendiliğinden düşülür, kalanı \"Ücret öde\" ile ödersin."
                     UcretTipi.AYLIK -> "Ay sonunda \"Maaş yaz\" ile maaşı hesabına işle; verdiğin avanslar kendiliğinden düşülür, kalanı \"Maaş öde\" ile ödersin."
                 }, boyut = 12.5.sp)
+            } else if (d.kolay && !d.isModu) item {
+                // Ev, kolay görünüm: üstte para el değiştirenler, altta yalnız borç yazılanlar
+                val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
+                Text("Ne oldu?", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp); Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KucukIslem(Modifier.weight(1f), "📤", "Ona para verdim", Renk.Alacak) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa))) }
+                    KucukIslem(Modifier.weight(1f), "📥", "Ondan para aldım", Renk.Gelir) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, hesapId = kasa))) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KucukIslem(Modifier.weight(1f), "📝", "Ona borç yazdım", Renk.Alacak) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id))) }
+                    KucukIslem(Modifier.weight(1f), "📝", "Bana borç yazıldı", Renk.Borc) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id))) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Soluk("Üstteki düğmeler: para cebinden çıktı ya da cebine girdi (borç verdin, borcunu ödedin…). Alttakiler: para değişmedi, sadece borç yazıldı (ör. eşya verdin).", boyut = 12.5.sp)
             } else item {
+                val kolay = d.kolay
+                if (kolay) { Text("Ne oldu?", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp); Spacer(Modifier.height(8.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
-                    KucukIslem(Modifier.weight(1f), "📤", if (d.isModu) "Veresiye sat" else "Verdim", Renk.Alacak) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id))) }
-                    KucukIslem(Modifier.weight(1f), "💵", if (d.isModu) "Tahsilat" else "Geri aldım", Renk.Gelir) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, hesapId = kasa))) }
+                    KucukIslem(Modifier.weight(1f), "📤", if (kolay) (if (d.isModu) "Veresiye verdim" else "Ona verdim") else if (d.isModu) "Veresiye sat" else "Verdim", Renk.Alacak) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id))) }
+                    KucukIslem(Modifier.weight(1f), "💵", if (kolay) "Bana ödedi" else if (d.isModu) "Tahsilat" else "Geri aldım", Renk.Gelir) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, hesapId = kasa))) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
-                    KucukIslem(Modifier.weight(1f), "📥", if (k.tur == KisiTuru.TEDARIKCI) "Mal aldım" else if (d.isModu) "Veresiye al" else "Aldım", Renk.Borc) {
+                    KucukIslem(Modifier.weight(1f), "📥", if (k.tur == KisiTuru.TEDARIKCI) "Mal aldım" else if (kolay) (if (d.isModu) "Veresiye aldım" else "Ondan aldım") else if (d.isModu) "Veresiye al" else "Aldım", Renk.Borc) {
                         // tedarikçiden alışta birimli hesap satırı hazır açılır (kg × fiyat…)
                         val on = bos(Tur.ALDIM).copy(kisiId = k.id)
                         d.git(Ekran.IslemDuzen(null, if (k.tur == KisiTuru.TEDARIKCI) on.copy(kalemler = listOf(bosKalem(d, k.id))) else on))
                     }
-                    KucukIslem(Modifier.weight(1f), "💸", if (d.isModu) "Ödeme yap" else "Ödedim", Renk.Gider) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa))) }
+                    KucukIslem(Modifier.weight(1f), "💸", if (kolay) "Ben ödedim" else if (d.isModu) "Ödeme yap" else "Ödedim", Renk.Gider) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa))) }
+                }
+                if (kolay) {
+                    Spacer(Modifier.height(6.dp))
+                    Soluk("Üstteki iki düğme: o sana borçlanır ya da borcunu öder. Alttaki iki düğme: sen borçlanırsın ya da borcunu ödersin.", boyut = 12.5.sp)
                 }
             }
             // Bu kişiden alınan / verilen ürünler: son fiyat, fiyat değişimi, toplam miktar
@@ -219,7 +254,7 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
                     }
                 }
             }
-            item { BolumBaslik("Hareketler (${hareketler.size})") }
+            item { BolumBaslik(if (d.kolay) "Geçmiş (${hareketler.size})" else "Hareketler (${hareketler.size})") }
             if (hareketler.isEmpty()) item { Kart { BosDurum("📝", "Henüz hareket yok", "Yukarıdaki düğmelerle verdiğin ya da aldığın tutarı kaydet.") } }
             else item { Kart(ic = 8.dp) { hareketler.forEach { i -> IslemSatiri(d, i, tarihGoster = true) { d.git(Ekran.IslemDuzen(i)) } } } }
             item { Spacer(Modifier.height(24.dp)) }

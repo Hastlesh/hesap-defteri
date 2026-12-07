@@ -172,6 +172,10 @@ data class Ayarlar(
     val tema: String = "",
     /** uygulama kilidi: 4 haneli PIN'in özeti (boş = kilit yok). PIN'in kendisi saklanmaz. */
     val pinOzet: String = "",
+    /** Kolay görünüm: sade sözler, büyük düğmeler, ayrıntılar "Daha fazla seçenek"te. false = eski (ayrıntılı) görünüm */
+    val kolay: Boolean = true,
+    /** Ana sayfadaki "Nasıl kullanılır?" kartı kapatıldı mı */
+    val yardimKapali: Boolean = false,
 )
 
 @Serializable

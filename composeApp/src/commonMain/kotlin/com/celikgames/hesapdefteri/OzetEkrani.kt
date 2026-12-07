@@ -43,22 +43,30 @@ fun OzetEkrani(d: UygulamaDurum) {
             Etiket(if (d.isModu) "🏪 İş" else "🏠 Ev", if (d.isModu) Renk.Alacak else Renk.Zumrut)
         }
 
+        val kolay = d.kolay
+        if (kolay) KolayYardimKarti(d)
+
         // Büyük bakiye kartı
-        GecisKart(if (d.isModu) Renk.isGecis else Renk.anaGecis) {
-            Text("Toplam bakiye", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+        GecisKart(if (d.isModu) Renk.isGecis else Renk.anaGecis, onClick = if (kolay) ({ d.git(Ekran.Hesaplar) }) else null) {
+            Text(if (kolay) (if (d.isModu) "Kasadaki ve bankadaki param" else "Elimdeki param") else "Toplam bakiye", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
             Text(Para.yaz(d.toplamBakiye()), color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OzetKutu(Modifier.weight(1f), if (d.isModu) "Bu ay satış/gelir" else "Bu ay gelir", Para.yaz(gelir), "↑")
-                OzetKutu(Modifier.weight(1f), if (d.isModu) "Bu ay alış/gider" else "Bu ay gider", Para.yaz(gider), "↓")
+                OzetKutu(Modifier.weight(1f), if (kolay) "Bu ay giren" else if (d.isModu) "Bu ay satış/gelir" else "Bu ay gelir", Para.yaz(gelir), "↑")
+                OzetKutu(Modifier.weight(1f), if (kolay) "Bu ay çıkan" else if (d.isModu) "Bu ay alış/gider" else "Bu ay gider", Para.yaz(gider), "↓")
             }
             Spacer(Modifier.height(8.dp))
             val net = gelir - gider
-            Text("${Tarih.AYLAR[(ay % 12)]} sonucu: ${Para.yaz(net, isaret = true)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+                if (kolay) (if (net >= 0) "👍 Bu ay ${Para.yaz(net)} artıdasın" else "👎 Bu ay ${Para.yaz(-net)} eksidesin")
+                else "${Tarih.AYLAR[(ay % 12)]} sonucu: ${Para.yaz(net, isaret = true)}",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+            )
         }
 
         // Hızlı ekleme
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (kolay) KolayAnaDugmeler(d)
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HizliDugme(Modifier.weight(1f), "➖", "Gider", Renk.Gider) { d.git(Ekran.IslemDuzen(null, bos(Tur.GIDER))) }
             HizliDugme(Modifier.weight(1f), "➕", if (d.isModu) "Satış" else "Gelir", Renk.Gelir) { d.git(Ekran.IslemDuzen(null, bos(Tur.GELIR))) }
             HizliDugme(Modifier.weight(1f), "📤", if (d.isModu) "Veresiye" else "Verdim", Renk.Alacak) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM))) }
@@ -70,12 +78,14 @@ fun OzetEkrani(d: UygulamaDurum) {
         if (alacak != 0L || borc != 0L || d.isModu) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Kart(Modifier.weight(1f), onClick = { d.sekme = Sekme.Kisiler }) {
-                    Soluk(if (d.isModu) "Müşteri alacağı" else "Alacağım", boyut = 13.sp)
+                    Soluk(if (kolay) "Bana borçlu olanlar" else if (d.isModu) "Müşteri alacağı" else "Alacağım", boyut = 13.sp)
                     Text(Para.yaz(alacak), color = Renk.Alacak, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    if (kolay) Soluk("Alacağım para", boyut = 11.5.sp)
                 }
                 Kart(Modifier.weight(1f), onClick = { d.sekme = Sekme.Kisiler }) {
-                    Soluk(if (d.isModu) "Tedarikçi borcu" else "Borcum", boyut = 13.sp)
+                    Soluk(if (kolay) "Benim borçlarım" else if (d.isModu) "Tedarikçi borcu" else "Borcum", boyut = 13.sp)
                     Text(Para.yaz(borc), color = Renk.Borc, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    if (kolay) Soluk("Ödeyeceğim para", boyut = 11.5.sp)
                 }
             }
         }
@@ -92,9 +102,9 @@ fun OzetEkrani(d: UygulamaDurum) {
         // Aylık bütçe (sınır konmuşsa)
         ButceKarti(d)
 
-        // Hesaplar
-        BolumBaslik("Hesaplarım", "Düzenle") { d.git(Ekran.Hesaplar) }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Hesaplar (kolay görünümde gizli: büyük karta dokununca açılır)
+        if (!kolay) BolumBaslik("Hesaplarım", "Düzenle") { d.git(Ekran.Hesaplar) }
+        if (!kolay) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             d.v.hesaplar.filter { !it.arsiv }.forEach { h ->
                 Column(Modifier.width(150.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface).clickable { d.git(Ekran.Hesaplar) }.padding(14.dp)) {
                     Text("${h.tur.emoji} ${h.ad}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -120,9 +130,9 @@ fun OzetEkrani(d: UygulamaDurum) {
         }
 
         // Son işlemler
-        BolumBaslik("Son işlemler", "Tümü") { d.sekme = Sekme.Islemler }
+        BolumBaslik(if (kolay) "Son yazdıklarım" else "Son işlemler", "Tümü") { d.sekme = Sekme.Islemler }
         val son = d.v.islemler.filter { !it.planli }.sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id }).take(8)
-        if (son.isEmpty()) Kart { BosDurum("🧾", "Henüz işlem yok", "Sağ alttaki \"Yeni işlem\" ile ilk gelir ya da giderini ekle.") }
+        if (son.isEmpty()) Kart { BosDurum("🧾", if (kolay) "Henüz bir şey yazmadın" else "Henüz işlem yok", if (kolay) "Yukarıdaki büyük düğmelerden birine bas, tutarı yaz, Kaydet." else "Sağ alttaki \"Yeni işlem\" ile ilk gelir ya da giderini ekle.") }
         else Kart(ic = 10.dp) { son.forEach { i -> IslemSatiri(d, i, tarihGoster = true) { d.git(Ekran.IslemDuzen(i)) } } }
         Spacer(Modifier.height(90.dp))
     }

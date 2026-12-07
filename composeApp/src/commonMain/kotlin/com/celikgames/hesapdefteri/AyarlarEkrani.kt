@@ -43,6 +43,21 @@ fun AyarlarEkrani(d: UygulamaDurum) {
     Column(Modifier.fillMaxSize()) {
         UstCubuk("Ayarlar ve yedek", { d.ayar { it.copy(ad = ad.trim()) }; d.kapat() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BolumBaslik("Ekran düzeni")
+            Kart {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (d.kolay) "😊 Kolay görünüm açık" else "📋 Ayrıntılı görünüm", fontWeight = FontWeight.SemiBold)
+                        Soluk(
+                            if (d.kolay) "Büyük düğmeler, sade sözler. Kapatırsan eski (ayrıntılı) görünüm gelir; kayıtların değişmez."
+                            else "Muhasebe sözleri (gelir, gider, tahsilat…) ve tüm seçenekler açık. Açarsan büyük düğmeli kolay görünüm gelir.",
+                            boyut = 13.sp,
+                        )
+                    }
+                    androidx.compose.material3.Switch(d.kolay, { k -> d.ayar { it.copy(kolay = k, yardimKapali = if (k) false else it.yardimKapali) } })
+                }
+            }
+
             BolumBaslik("Kullanım tipi")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecimHap("🏠 Ev Bütçesi", d.mod == Mod.EV, Renk.Zumrut) { d.modDegistir(Mod.EV) }

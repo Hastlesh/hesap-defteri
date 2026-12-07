@@ -206,6 +206,7 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     val mod get() = v.ayar.mod
     val isModu get() = v.ayar.mod == Mod.IS
+    val kolay get() = v.ayar.kolay
 
     /* ---------------- gezinme ---------------- */
 
@@ -565,7 +566,12 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     /** Alt satır: tür açıklaması + not */
     fun islemAlt(i: Islem, kalemsiz: Boolean = false): String {
-        val tur = if (i.personel != null) personelAdi(i) +(if (i.personel == Personel.AVANS || i.personel == Personel.ODEME) hesap(i.hesapId)?.let { " (${it.ad})" } ?: "" else "") else when (i.tur) {
+        val tur = if (i.personel != null) personelAdi(i) +(if (i.personel == Personel.AVANS || i.personel == Personel.ODEME) hesap(i.hesapId)?.let { " (${it.ad})" } ?: "" else "") else if (kolay) when (i.tur) {
+            Tur.VERDIM -> if (i.hesapId == null) (if (isModu) "Veresiye verdim" else "Verdim, geri alacağım") else (if (isModu) "Ödeme yaptım" else "Para verdim")
+            Tur.ALDIM -> if (i.hesapId == null) (if (isModu) "Veresiye aldım" else "Aldım, ödeyeceğim") else "Para aldım"
+            Tur.TRANSFER -> "Hesaptan hesaba"
+            else -> hesap(i.hesapId)?.ad ?: ""
+        } else when (i.tur) {
             Tur.VERDIM -> if (i.hesapId == null) (if (isModu) "Veresiye satış" else "Verdim") else (if (isModu) "Ödeme yaptım" else "Borç verdim")
             Tur.ALDIM -> if (i.hesapId == null) (if (isModu) "Veresiye alış" else "Aldım") else (if (isModu) "Tahsilat" else "Borç aldım / geri aldım")
             Tur.TRANSFER -> "Transfer"
