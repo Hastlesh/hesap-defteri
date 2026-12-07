@@ -36,6 +36,16 @@
   Haftalıkçı: `haftaliklariYaz` (Pzt–Paz haftası). Aylıkçı: `maaslariYaz` artık yalnız AYLIK. `personelAdi` etiketleri (Yevmiye / Haftalık ücret / Maaş).
 - Masaüstü senaryoları 30–42 (`_uzun` sonekli senaryo 5200 px yüksek çizilir).
 
+## Kolay görünüm (Kolay.kt, 2026-12-07, varsayılan AÇIK)
+- Ayarlar.kolay (true) · Ayarlar.yardimKapali. Ayarlar → "Ekran düzeni" anahtarı kapatınca eski ayrıntılı görünüm. Eski kodun tamamı: git etiketi `eski-gorunum-107`.
+- Ana sayfa: "Nasıl kullanılır?" kartı, 4 büyük düğme (Ev: Para harcadım / Para geldi / Birine para verdim / Birinden para aldım;
+  İş: Peşin sattım / Veresiye sattım / Müşteri ödedi / Masraf-alış) + "Başka bir şey"; Hesaplarım satırı ve "Yeni işlem" düğmesi gizli.
+- Form: düğmeden gelince tür seçici yok, başlık = düğmenin adı; boş formda "Ne yaptın?" kutucukları. Başlıklar soru ("Ne kadar?", "Kime?"…).
+  Fiş, kilo/adet hesabı, hesap makinesi, "Henüz ödenmedi", Tekrarla → "Daha fazla seçenek" (düzenlemede doluysa açık gelir).
+  Düğmeden hazır gelen veresiye (hesapId=null) kaydında para bölümü gizli; parayla gelende "para girmedi" seçeneği yok.
+- Kişi ekranı: "Ne oldu?" düğmeleri (Ev: Ona para verdim / Ondan para aldım / Ona borç yazdım / Bana borç yazıldı). Alt menü: Ana sayfa · Kayıtlar · Kişiler · Rapor · Diğer.
+- Masaüstü senaryoları 50–60 (`-Psenaryo=kolay`).
+
 ## PDF ekstre ve WhatsApp (Pdf.kt, Cihaz)
 - Yerleşim ortak kodda (PdfOp listesi, A4 punto); çizim Android'de PdfDocument, iPhone'da Kopru.swift (JSON → UIGraphicsPDFRenderer).
 - Ekstre: Borç/Alacak/Bakiye (B/A), dönem seçimi (devreden bakiye), planlı hareketler, isteğe bağlı fiş sayfaları.
