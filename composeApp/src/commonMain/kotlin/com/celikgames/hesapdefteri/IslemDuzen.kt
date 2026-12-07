@@ -133,7 +133,8 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                 hesapId = if (maasYazimi) null else hesapId, hedefHesapId = if (tur == Tur.TRANSFER) hedefId else null,
                 kategoriId = if (tur == Tur.GELIR || tur == Tur.GIDER) kategoriId else null,
                 kisiId = if (tur == Tur.TRANSFER) null else kisiId, not = not.trim(), planli = planli && tur != Tur.TRANSFER && personel == null,
-                kalemler = kalemler,
+                // yevmiyenin "gün × ücret" satırı tutar değişmedikçe korunur (puantaj için)
+                kalemler = if (urunlu) kalemler else if (personel != null && ilk.kalemler.isNotEmpty() && tutar == ilk.kalemler.sumOf { it.tutar }) ilk.kalemler else emptyList(),
                 fotolar = fotolar.toList(), personel = personel,
                 indirim = if (kalemli) Para.oku(indirimMetin) ?: 0L else 0, kdv = if (kalemli) kdv else 0,
                 tekrarId = islem?.tekrarId,
@@ -148,12 +149,13 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        val ucretTipi = d.kisi(kisiId)?.ucretTipi ?: UcretTipi.AYLIK
         val baslik = when {
-            islem != null -> if (personel != null) "${personel.ad} · düzenle" else "İşlemi düzenle"
+            islem != null -> if (personel != null) "${d.personelAdi(islem)} · düzenle" else "İşlemi düzenle"
             personel == Personel.AVANS -> "Avans ver"
-            personel == Personel.MAAS -> "Maaş yaz"
+            personel == Personel.MAAS -> when (ucretTipi) { UcretTipi.GUNLUK -> "Yevmiye yaz"; UcretTipi.HAFTALIK -> "Haftalık ücret yaz"; UcretTipi.AYLIK -> "Maaş yaz" }
             personel == Personel.PRIM -> "Prim / ek ödeme"
-            personel == Personel.ODEME -> "Maaş öde"
+            personel == Personel.ODEME -> if (ucretTipi == UcretTipi.AYLIK) "Maaş öde" else "Ücret öde"
             else -> "Yeni işlem"
         }
         UstCubuk(baslik, { d.kapat() }) {
@@ -170,7 +172,7 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
                     }
                 }
             }
-            Soluk(personel?.let { personelAciklama(it) } ?: turAciklama(d, tur, hesapId), boyut = 13.sp)
+            Soluk(personel?.let { personelAciklama(it, ucretTipi) } ?: turAciklama(d, tur, hesapId), boyut = 13.sp)
 
             // Tutar
             if (!satirli) {
@@ -397,10 +399,14 @@ fun IslemDuzenEkrani(d: UygulamaDurum, e: Ekran.IslemDuzen) {
     }
 }
 
-private fun personelAciklama(p: Personel): String = when (p) {
-    Personel.AVANS -> "Çalışana avans: seçtiğin hesaptan çıkar, maaşından düşülür."
-    Personel.ODEME -> "Maaş ödemesi: seçtiğin hesaptan çıkar, çalışana borcun azalır."
-    Personel.MAAS -> "Maaşı hesabına yaz: çalışana borçlanırsın (gider sayılır). Verdiğin avanslar kendiliğinden düşülür; kalanı \"Maaş öde\" ile ödersin."
+private fun personelAciklama(p: Personel, u: UcretTipi): String = when (p) {
+    Personel.AVANS -> "Çalışana avans: seçtiğin hesaptan çıkar, ${if (u == UcretTipi.AYLIK) "maaşından" else "ücretinden"} düşülür."
+    Personel.ODEME -> "${if (u == UcretTipi.AYLIK) "Maaş" else "Ücret"} ödemesi: seçtiğin hesaptan çıkar, çalışana borcun azalır."
+    Personel.MAAS -> when (u) {
+        UcretTipi.GUNLUK -> "Yevmiyeyi hesabına yaz: çalışana borçlanırsın (gider sayılır). Avanslar kendiliğinden düşülür; kalanı \"Ücret öde\" ile ödersin."
+        UcretTipi.HAFTALIK -> "Haftalık ücreti hesabına yaz: çalışana borçlanırsın (gider sayılır). Avanslar kendiliğinden düşülür; kalanı \"Ücret öde\" ile ödersin."
+        UcretTipi.AYLIK -> "Maaşı hesabına yaz: çalışana borçlanırsın (gider sayılır). Verdiğin avanslar kendiliğinden düşülür; kalanı \"Maaş öde\" ile ödersin."
+    }
     Personel.PRIM -> "Prim, mesai ya da ek ödemeyi hesabına yaz: çalışana borçlanırsın (gider sayılır)."
 }
 
@@ -419,7 +425,7 @@ private fun turAciklama(d: UygulamaDurum, t: Tur, hesapId: Int?): String {
 
 fun bakiyeYazi(b: Long, isModu: Boolean, calisan: Boolean = false): String = when {
     calisan && b > 0 -> "Avans fazlası: ${Para.yaz(b)}"
-    calisan && b < 0 -> "Ödenecek maaş: ${Para.yaz(-b)}"
+    calisan && b < 0 -> "Ödenecek ücret: ${Para.yaz(-b)}"
     b > 0 -> "Sana borçlu: ${Para.yaz(b)}"
     b < 0 -> "Sen borçlusun: ${Para.yaz(-b)}"
     else -> "Hesap kapalı"

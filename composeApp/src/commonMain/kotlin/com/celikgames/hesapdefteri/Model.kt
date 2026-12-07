@@ -56,11 +56,20 @@ fun sonrakiTarih(g: Int, s: Siklik, ayGunu: Int = Tarih.ymd(g)[2]): Int = when (
     Siklik.YILLIK -> { val ay = Tarih.ayNo(g) + 12; minOf(Tarih.ayBasi(ay) + ayGunu - 1, Tarih.aySonu(ay)) }
 }
 
+/** Çalışanın ücret düzeni: günlükçü (yevmiye), haftalıkçı, aylıkçı */
+enum class UcretTipi(val ad: String, val ucretAdi: String, val kisa: String, val emoji: String) {
+    GUNLUK("Günlükçü", "Yevmiye (günlük ücret)", "yevmiye", "☀️"),
+    HAFTALIK("Haftalıkçı", "Haftalık ücret", "haftalık", "📆"),
+    AYLIK("Aylıkçı", "Aylık maaş", "maaş", "🗓️"),
+}
+
 @Serializable
 data class Kisi(
     val id: Int, val ad: String, val tel: String = "", val not: String = "", val tur: KisiTuru = KisiTuru.DIGER,
-    /** yalnız çalışan: aylık maaş (kuruş) */
+    /** yalnız çalışan: dönem başına ücret (kuruş) — günlükçüde yevmiye, haftalıkçıda haftalık, aylıkçıda aylık maaş */
     val maas: Long = 0,
+    /** yalnız çalışan: ücret düzeni (eski kayıtlar aylıkçı sayılır) */
+    val ucretTipi: UcretTipi = UcretTipi.AYLIK,
 ) {
     val calisan: Boolean get() = tur == KisiTuru.CALISAN
 }

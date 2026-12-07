@@ -285,37 +285,57 @@ fun KategorilerEkrani(d: UygulamaDurum) {
 
 /* ============================================================ Çalışanlar */
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalisanlarEkrani(d: UygulamaDurum) {
     var yeni by remember { mutableStateOf(false) }
     var maasSor by remember { mutableStateOf(false) }
-    val liste = d.calisanlar
+    var haftaSor by remember { mutableStateOf(false) }
+    var yevmiye by remember { mutableStateOf(false) }
+    /** null = hepsi */
+    var filtre by remember { mutableStateOf<UcretTipi?>(null) }
+    val hepsi = d.calisanlar
+    val liste = hepsi.filter { filtre == null || it.ucretTipi == filtre }
     val yazilmamis = d.maasiYazilmamislar()
+    val haftaYazilmamis = d.haftaligiYazilmamislar()
+    val gunlukcu = d.gunlukculer.filter { it.maas > 0 }
+    val bugunYazilmamis = gunlukcu.filter { !d.yevmiyeVar(it.id, Tarih.bugun()) }
     Column(Modifier.fillMaxSize()) {
         UstCubuk("Çalışanlar", { d.kapat() }) { IconButton({ yeni = true }) { Icon(Icons.Rounded.Add, "Çalışan ekle") } }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                val odenecek = liste.sumOf { (-d.kisiBakiye(it.id)).coerceAtLeast(0) }
-                val avans = liste.sumOf { d.buAyAvans(it.id) }
+                val odenecek = hepsi.sumOf { (-d.kisiBakiye(it.id)).coerceAtLeast(0) }
+                val avans = hepsi.sumOf { d.buAyAvans(it.id) }
                 GecisKart(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF8B5CF6), androidx.compose.ui.graphics.Color(0xFF4C1D95)))) {
-                    Text("Ödenecek maaş", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+                    Text("Ödenecek ücret / maaş", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
                     Text(Para.yaz(odenecek), color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-                    Text("Bu ay verilen avans: ${Para.yaz(avans)} · ${liste.size} çalışan", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    val dagilim = UcretTipi.entries.mapNotNull { u -> hepsi.count { it.ucretTipi == u }.takeIf { it > 0 }?.let { "$it ${u.ad.lowercase()}" } }.joinToString(", ")
+                    Text("Bu ay avans: ${Para.yaz(avans)} · ${dagilim.ifBlank { "${hepsi.size} çalışan" }}", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
             }
-            if (yazilmamis.isNotEmpty()) item {
-                Kart(onClick = { maasSor = true }, ic = 12.dp, renk = Renk.Mor.copy(alpha = 0.1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        EmojiKutu("🗓️", Renk.Mor.copy(alpha = 0.18f), 40.dp); Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Bu ayın maaşlarını yaz", fontWeight = FontWeight.Bold, color = Renk.Mor)
-                            Soluk("${yazilmamis.size} çalışan · toplam ${Para.yaz(yazilmamis.sumOf { it.maas })}", boyut = 12.5.sp)
-                        }
+            // Ücret düzenine göre süzgeç
+            if (hepsi.map { it.ucretTipi }.distinct().size > 1) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecimHap("Hepsi (${hepsi.size})", filtre == null, Renk.Mor) { filtre = null }
+                    UcretTipi.entries.forEach { u ->
+                        val n = hepsi.count { it.ucretTipi == u }
+                        if (n > 0) SecimHap("${u.emoji} ${u.ad} ($n)", filtre == u, Renk.Mor) { filtre = u }
                     }
                 }
             }
-            if (liste.isEmpty()) item {
-                Kart { BosDurum("👷", "Henüz çalışan yok", "Sağ üstteki + ile çalışan ekle. Avans, maaş ve primleri yaz; ay sonunda avanslar düşülmüş kalan maaşı gör, dökümü WhatsApp'tan gönder.") }
+            // Toplu yazma kartları: günlükçü (bugün), haftalıkçı (bu hafta), aylıkçı (bu ay)
+            if (gunlukcu.isNotEmpty() && (filtre == null || filtre == UcretTipi.GUNLUK)) item {
+                TopluKart("☀️", "Yevmiye yaz", if (bugunYazilmamis.isEmpty()) "Bugünün yevmiyeleri yazıldı · başka bir gün için dokun"
+                    else "Bugün kim çalıştı? ${bugunYazilmamis.size} günlükçü · tam / yarım gün") { yevmiye = true }
+            }
+            if (haftaYazilmamis.isNotEmpty() && (filtre == null || filtre == UcretTipi.HAFTALIK)) item {
+                TopluKart("📆", "Bu haftanın ücretlerini yaz", "${haftaYazilmamis.size} haftalıkçı · toplam ${Para.yaz(haftaYazilmamis.sumOf { it.maas })}") { haftaSor = true }
+            }
+            if (yazilmamis.isNotEmpty() && (filtre == null || filtre == UcretTipi.AYLIK)) item {
+                TopluKart("🗓️", "Bu ayın maaşlarını yaz", "${yazilmamis.size} aylıkçı · toplam ${Para.yaz(yazilmamis.sumOf { it.maas })}") { maasSor = true }
+            }
+            if (hepsi.isEmpty()) item {
+                Kart { BosDurum("👷", "Henüz çalışan yok", "Sağ üstteki + ile çalışan ekle; günlükçü, haftalıkçı ya da aylıkçı olduğunu seç. Yevmiye, haftalık, maaş, avans ve primleri yaz; avanslar düşülmüş kalan ücreti gör, dökümü WhatsApp'tan gönder.") }
             }
             items(liste, key = { it.id }) { k ->
                 val b = d.kisiBakiye(k.id)
@@ -324,8 +344,8 @@ fun CalisanlarEkrani(d: UygulamaDurum) {
                         HarfYuvarlak(k.ad, Renk.Mor); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(k.ad, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            Soluk(listOf(if (k.maas > 0) "Maaş ${Para.yaz(k.maas)}" else "", d.buAyAvans(k.id).let { if (it > 0) "bu ay avans ${Para.yaz(it)}" else "" }, k.not)
-                                .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" }, boyut = 12.5.sp, satir = 1)
+                            Soluk(listOf(d.ucretOzet(k), d.buAyAvans(k.id).let { if (it > 0) "avans ${Para.yaz(it)}" else "" }, k.not)
+                                .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" }, boyut = 12.5.sp, satir = 2)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(Para.yaz(kotlin.math.abs(b)), fontWeight = FontWeight.ExtraBold, color = when { b > 0 -> Renk.Alacak; b < 0 -> Renk.Borc; else -> MaterialTheme.colorScheme.onSurfaceVariant })
@@ -335,12 +355,13 @@ fun CalisanlarEkrani(d: UygulamaDurum) {
                 }
             }
             item {
-                Soluk("Nasıl çalışır: Avans ve maaş ödemesi seçtiğin hesaptan (kasa/banka) çıkar. \"Maaş yaz\" maaşı çalışanın hesabına alacak olarak yazar ve gider sayılır; avanslar bu tutardan düşülür.", boyut = 12.5.sp)
+                Soluk("Nasıl çalışır: Günlükçüye çalıştığı her gün yevmiye, haftalıkçıya her hafta ücret, aylıkçıya ay sonunda maaş yazılır; bunlar gider sayılır ve çalışanın hesabına alacak olarak geçer. Avans ve ödemeler seçtiğin hesaptan (kasa/banka) çıkar ve bu tutardan düşülür.", boyut = 12.5.sp)
                 Spacer(Modifier.height(24.dp))
             }
         }
     }
     if (yeni) KisiDuzenPencere(d, null, KisiTuru.CALISAN) { yeni = false }
+    if (yevmiye) TopluYevmiyePencere(d) { yevmiye = false }
     if (maasSor) AlertDialog(
         onDismissRequest = { maasSor = false },
         title = { Text("${Tarih.ayAdi(Tarih.ayNo(Tarih.bugun()))} maaşları yazılsın mı?") },
@@ -348,6 +369,26 @@ fun CalisanlarEkrani(d: UygulamaDurum) {
         confirmButton = { TextButton({ maasSor = false; d.maaslariYaz() }) { Text("Yaz", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton({ maasSor = false }) { Text("Vazgeç") } },
     )
+    if (haftaSor) AlertDialog(
+        onDismissRequest = { haftaSor = false },
+        title = { Text("${d.haftaAdi()} ücretleri yazılsın mı?") },
+        text = { Text(haftaYazilmamis.joinToString("\n") { "• ${it.ad}: ${Para.yaz(it.maas)}" } + "\n\nKasadan para çıkmaz; ödediğinde çalışanın sayfasından \"Ücret öde\" de.") },
+        confirmButton = { TextButton({ haftaSor = false; d.haftaliklariYaz() }) { Text("Yaz", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton({ haftaSor = false }) { Text("Vazgeç") } },
+    )
+}
+
+@Composable
+private fun TopluKart(emoji: String, baslik: String, alt: String, tik: () -> Unit) {
+    Kart(onClick = tik, ic = 12.dp, renk = Renk.Mor.copy(alpha = 0.1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EmojiKutu(emoji, Renk.Mor.copy(alpha = 0.18f), 40.dp); Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(baslik, fontWeight = FontWeight.Bold, color = Renk.Mor)
+                Soluk(alt, boyut = 12.5.sp)
+            }
+        }
+    }
 }
 
 /* ============================================================ Yaklaşan */

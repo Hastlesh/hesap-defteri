@@ -119,6 +119,7 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
     var silSor by remember { mutableStateOf(false) }
     var gonder by remember { mutableStateOf(gonderBasla) }
     var ayGeriSor by remember { mutableStateOf(false) }
+    var gunYaz by remember { mutableStateOf(false) }
     val b = d.kisiBakiye(k.id)
     val hareketler = d.v.islemler.filter { it.kisiId == k.id }.sortedWith(compareByDescending<Islem> { it.gun }.thenByDescending { it.dakika }.thenByDescending { it.id })
     Column(Modifier.fillMaxSize()) {
@@ -130,11 +131,11 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 GecisKart(if (b < 0) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF7B267), Color(0xFFE8590C))) else Renk.isGecis) {
-                    val baslik = if (k.calisan) when { b > 0 -> "Avans fazlası (sana borçlu)"; b < 0 -> "Ödenecek maaş"; else -> "Hesap kapalı" }
+                    val baslik = if (k.calisan) when { b > 0 -> "Avans fazlası (sana borçlu)"; b < 0 -> if (k.ucretTipi == UcretTipi.AYLIK) "Ödenecek maaş" else "Ödenecek ücret"; else -> "Hesap kapalı" }
                         else when { b > 0 -> "Sana borçlu"; b < 0 -> "Sen borçlusun"; else -> "Hesap kapalı" }
                     Text(baslik, color = Color.White.copy(alpha = 0.85f))
                     Text(Para.yaz(kotlin.math.abs(b)), color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp)
-                    val ek = if (k.calisan) listOf(if (k.maas > 0) "Maaş ${Para.yaz(k.maas)}" else "", "Bu ay avans ${Para.yaz(d.buAyAvans(k.id))}", k.tel)
+                    val ek = if (k.calisan) listOf(d.ucretOzet(k), "bu ay avans ${Para.yaz(d.buAyAvans(k.id))}", k.tel)
                         else listOf(if (d.isModu) k.tur.ad else "", k.tel, k.not)
                     if (ek.any { it.isNotBlank() }) Text(ek.filter { it.isNotBlank() }.joinToString(" · "), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
@@ -167,19 +168,29 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
                 val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KucukIslem(Modifier.weight(1f), "💸", "Avans ver", Renk.Gider) { d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa, personel = Personel.AVANS))) }
-                    KucukIslem(Modifier.weight(1f), "✅", "Maaş öde", Renk.Gelir) {
+                    KucukIslem(Modifier.weight(1f), "✅", if (k.ucretTipi == UcretTipi.AYLIK) "Maaş öde" else "Ücret öde", Renk.Gelir) {
                         d.git(Ekran.IslemDuzen(null, bos(Tur.VERDIM).copy(kisiId = k.id, hesapId = kasa, tutar = (-b).coerceAtLeast(0), personel = Personel.ODEME)))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KucukIslem(Modifier.weight(1f), "🗓️", "Maaş yaz", Renk.Mor) {
-                        d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, tutar = k.maas, not = "${Tarih.ayAdi(Tarih.ayNo(Tarih.bugun()))} maaşı", personel = Personel.MAAS)))
+                    when (k.ucretTipi) {
+                        UcretTipi.GUNLUK -> KucukIslem(Modifier.weight(1f), "☀️", "Gün yaz", Renk.Mor) { gunYaz = true }
+                        UcretTipi.HAFTALIK -> KucukIslem(Modifier.weight(1f), "📆", "Haftalık yaz", Renk.Mor) {
+                            d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, tutar = k.maas, not = "${d.haftaAdi()} ücreti", personel = Personel.MAAS)))
+                        }
+                        UcretTipi.AYLIK -> KucukIslem(Modifier.weight(1f), "🗓️", "Maaş yaz", Renk.Mor) {
+                            d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, tutar = k.maas, not = "${Tarih.ayAdi(Tarih.ayNo(Tarih.bugun()))} maaşı", personel = Personel.MAAS)))
+                        }
                     }
                     KucukIslem(Modifier.weight(1f), "🎁", "Prim / ek", Renk.Borc) { d.git(Ekran.IslemDuzen(null, bos(Tur.ALDIM).copy(kisiId = k.id, personel = Personel.PRIM))) }
                 }
                 Spacer(Modifier.height(6.dp))
-                Soluk("Ay sonunda \"Maaş yaz\" ile maaşı hesabına işle; verdiğin avanslar kendiliğinden düşülür, kalanı \"Maaş öde\" ile ödersin.", boyut = 12.5.sp)
+                Soluk(when (k.ucretTipi) {
+                    UcretTipi.GUNLUK -> "Çalıştığı günleri \"Gün yaz\" ile işle (yarım gün de olur); verdiğin avanslar kendiliğinden düşülür, kalanı \"Ücret öde\" ile ödersin."
+                    UcretTipi.HAFTALIK -> "Hafta sonunda \"Haftalık yaz\" ile ücretini hesabına işle; avanslar kendiliğinden düşülür, kalanı \"Ücret öde\" ile ödersin."
+                    UcretTipi.AYLIK -> "Ay sonunda \"Maaş yaz\" ile maaşı hesabına işle; verdiğin avanslar kendiliğinden düşülür, kalanı \"Maaş öde\" ile ödersin."
+                }, boyut = 12.5.sp)
             } else item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val kasa = d.v.hesaplar.firstOrNull { !it.arsiv }?.id
@@ -215,6 +226,7 @@ fun KisiEkrani(d: UygulamaDurum, kisiId: Int, gonderBasla: Boolean = false) {
         }
     }
     if (duzen) KisiDuzenPencere(d, k) { duzen = false }
+    if (gunYaz) GunYazPencere(d, k) { gunYaz = false }
     if (gonder) GonderPencere(d, k, kapat = { gonder = false }, telefonEkle = { gonder = false; duzen = true })
     if (ayGeriSor) {
         val ileri = d.ileriTarihliler(k.id)
@@ -253,6 +265,7 @@ fun KisiDuzenPencere(d: UygulamaDurum, k: Kisi?, varsayilan: KisiTuru? = null, k
     var not by remember { mutableStateOf(k?.not ?: "") }
     var tur by remember { mutableStateOf(k?.tur ?: varsayilan ?: if (d.isModu) KisiTuru.MUSTERI else KisiTuru.DIGER) }
     var maas by remember { mutableStateOf(Para.duzenle(k?.maas ?: 0)) }
+    var ucret by remember { mutableStateOf(k?.ucretTipi ?: UcretTipi.AYLIK) }
     val telTemizle = { s: String -> s.filter { c -> c.isDigit() || c in "+ ()-" }.take(20) }
     AlertDialog(
         onDismissRequest = kapat,
@@ -270,15 +283,26 @@ fun KisiDuzenPencere(d: UygulamaDurum, k: Kisi?, varsayilan: KisiTuru? = null, k
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     KisiTuru.entries.filter { d.isModu || it == KisiTuru.DIGER || it == KisiTuru.CALISAN || it == tur }.forEach { t -> SecimHap(t.ad, tur == t) { tur = t } }
                 }
-                if (tur == KisiTuru.CALISAN) OutlinedTextField(maas, { maas = it.filter { c -> c.isDigit() || c in ",." }.take(14) }, singleLine = true,
-                    label = { Text("Aylık maaş (isteğe bağlı)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (tur == KisiTuru.CALISAN) {
+                    Text("Nasıl çalışıyor?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        UcretTipi.entries.forEach { u -> SecimHap("${u.emoji} ${u.ad}", ucret == u, Renk.Mor) { ucret = u } }
+                    }
+                    OutlinedTextField(maas, { maas = it.filter { c -> c.isDigit() || c in ",." }.take(14) }, singleLine = true,
+                        label = { Text(ucret.ucretAdi) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Soluk(when (ucret) {
+                        UcretTipi.GUNLUK -> "Çalıştığı her gün için yevmiye yazılır (yarım gün de olur); ay sonunda kaç gün çalıştığını görürsün."
+                        UcretTipi.HAFTALIK -> "Her hafta \"Bu haftanın ücretlerini yaz\" ile haftalığı hesabına işlenir."
+                        UcretTipi.AYLIK -> "Ay sonunda \"Bu ayın maaşlarını yaz\" ile maaşı hesabına işlenir."
+                    }, boyut = 12.5.sp)
+                }
                 OutlinedTextField(not, { not = it.take(100) }, singleLine = true, label = { Text(if (tur == KisiTuru.CALISAN) "Görevi / not (isteğe bağlı)" else "Not (isteğe bağlı)") })
             }
         },
         confirmButton = {
             TextButton({
                 if (ad.isNotBlank()) {
-                    d.kisiKaydet(Kisi(k?.id ?: 0, ad.trim(), tel.trim(), not.trim(), tur, if (tur == KisiTuru.CALISAN) Para.oku(maas) ?: 0 else 0)); kapat()
+                    d.kisiKaydet(Kisi(k?.id ?: 0, ad.trim(), tel.trim(), not.trim(), tur, if (tur == KisiTuru.CALISAN) Para.oku(maas) ?: 0 else 0, ucret)); kapat()
                 }
             }) { Text("Kaydet") }
         },

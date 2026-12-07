@@ -31,7 +31,10 @@
 - Kilit: Ayarlar.pinOzet (FNV-1a 2000 tur özeti; PIN saklanmaz, sıfırlanamaz → yedekten geri yükleme). Açılışta ve 60 sn'den uzun arka planda kalınca (Android onStop/onRestart, iOS NSNotification) kilitlenir.
 - Excel: `csvMetni()` UTF-8 BOM + ";" + virgül ondalık; `Cihaz.dosyaYaz` → "pdf/…csv" → dosyaGonder. Daha, Ayarlar ve Rapor (seçili dönem) menülerinde.
 - Hesap makinesi: `tutarHesapla()` (+ − × ÷ parantez, Türkçe sayı); tutar kutusunun altında işaret düğmeleri ve "= sonuç".
-- Masaüstü senaryoları 30–39 (`_uzun` sonekli senaryo 5200 px yüksek çizilir).
+- Çalışan ücret düzeni (Calisan.kt): Kisi.ucretTipi GUNLUK/HAFTALIK/AYLIK, Kisi.maas = dönem başına ücret (yevmiye / haftalık / aylık). Eski kayıtlar AYLIK.
+  Yevmiye = Personel.MAAS + Kalem(0, gün×1000, yevmiye, "Yevmiye", "gün", "gün") → puantaj `calisilanGun`; toplu "Yevmiye yaz" (tam/yarım/gelmedi), kişide "Gün yaz".
+  Haftalıkçı: `haftaliklariYaz` (Pzt–Paz haftası). Aylıkçı: `maaslariYaz` artık yalnız AYLIK. `personelAdi` etiketleri (Yevmiye / Haftalık ücret / Maaş).
+- Masaüstü senaryoları 30–42 (`_uzun` sonekli senaryo 5200 px yüksek çizilir).
 
 ## PDF ekstre ve WhatsApp (Pdf.kt, Cihaz)
 - Yerleşim ortak kodda (PdfOp listesi, A4 punto); çizim Android'de PdfDocument, iPhone'da Kopru.swift (JSON → UIGraphicsPDFRenderer).

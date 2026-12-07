@@ -333,10 +333,75 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     val calisanlar: List<Kisi> get() = v.kisiler.filter { it.calisan }.sortedBy { trKucuk(it.ad) }
 
-    /** Bu ay maaşı yazılmamış (maaşı girilmiş) çalışanlar */
+    /** Bu ay maaşı yazılmamış (maaşı girilmiş) aylıkçılar */
     fun maasiYazilmamislar(ay: Int = Tarih.ayNo(Tarih.bugun())): List<Kisi> = calisanlar.filter { k ->
-        k.maas > 0 && v.islemler.none { it.kisiId == k.id && it.personel == Personel.MAAS && Tarih.ayNo(it.gun) == ay }
+        k.ucretTipi == UcretTipi.AYLIK && k.maas > 0 && v.islemler.none { it.kisiId == k.id && it.personel == Personel.MAAS && Tarih.ayNo(it.gun) == ay }
     }
+
+    /* ---- haftalıkçı ---- */
+
+    /** Haftanın pazartesisi */
+    fun haftaBasi(g: Int = Tarih.bugun()): Int = g - (Tarih.haftaGunu(g) - 1)
+
+    /** Bu hafta ücreti yazılmamış haftalıkçılar */
+    fun haftaligiYazilmamislar(g: Int = Tarih.bugun()): List<Kisi> {
+        val b = haftaBasi(g)
+        return calisanlar.filter { k ->
+            k.ucretTipi == UcretTipi.HAFTALIK && k.maas > 0 && v.islemler.none { it.kisiId == k.id && it.personel == Personel.MAAS && it.gun in b..b + 6 }
+        }
+    }
+
+    fun haftaAdi(g: Int = Tarih.bugun()): String { val b = haftaBasi(g); return "${Tarih.kisa(b)} – ${Tarih.kisa(b + 6)} haftası" }
+
+    /** Bu haftanın ücretlerini haftalıkçıların hesabına yazar */
+    fun haftaliklariYaz(): Int {
+        val liste = haftaligiYazilmamislar()
+        val yeni = liste.map { k -> Islem(yeniId(), Tur.ALDIM, k.maas, Tarih.bugun(), Tarih.simdiDakika(), kisiId = k.id, not = "${haftaAdi()} ücreti", personel = Personel.MAAS) }
+        if (yeni.isNotEmpty()) degistir { it.copy(islemler = it.islemler + yeni) }
+        mesaj = if (yeni.isEmpty()) "Bu haftanın ücretleri zaten yazılmış" else "${yeni.size} haftalıkçının ücreti yazıldı"
+        return yeni.size
+    }
+
+    /* ---- günlükçü (yevmiye, puantaj) ---- */
+
+    /** Günlükçünün o güne yevmiyesi yazılmış mı */
+    fun yevmiyeVar(kisiId: Int, gun: Int): Boolean = v.islemler.any { it.kisiId == kisiId && it.personel == Personel.MAAS && it.gun == gun }
+
+    val gunlukculer: List<Kisi> get() = calisanlar.filter { it.ucretTipi == UcretTipi.GUNLUK }
+
+    /**
+     * Yevmiye yazar: gunSayisi ×1000 (1 gün = 1000, yarım gün = 500). Kalem olarak "gün × yevmiye" tutulur (ekstre ve puantaj için).
+     * Aynı güne ikinci kez yazılmaz.
+     */
+    fun yevmiyeYaz(liste: List<Pair<Kisi, Long>>, gun: Int, tekGun: Boolean = true): Int {
+        val yeni = liste.filter { (k, g) -> g > 0 && k.maas > 0 && !(tekGun && yevmiyeVar(k.id, gun)) }.map { (k, g) ->
+            val kalem = Kalem(0, g, k.maas, "Yevmiye", "gün", "gün")
+            // gün sayısı kalemde ("1 gün × 1.200 ₺"); not yalnız yarım gün / birden çok gün için
+            val not = if (g == 500L) "Yarım gün" else ""
+            Islem(yeniId(), Tur.ALDIM, kalem.tutar, gun, Tarih.simdiDakika(), kisiId = k.id, not = not, personel = Personel.MAAS, kalemler = listOf(kalem))
+        }
+        if (yeni.isNotEmpty()) degistir { it.copy(islemler = it.islemler + yeni) }
+        mesaj = if (yeni.isEmpty()) "Yazılacak yevmiye yok (zaten yazılmış)" else "${yeni.size} kişiye yevmiye yazıldı · ${Para.yaz(yeni.sumOf { it.tutar })}"
+        return yeni.size
+    }
+
+    /** Ayda çalışılan gün (×1000): yevmiye kalemlerindeki gün toplamı; kalemsiz yevmiye kaydı 1 gün sayılır */
+    fun calisilanGun(kisiId: Int, ay: Int = Tarih.ayNo(Tarih.bugun())): Long =
+        v.islemler.filter { it.kisiId == kisiId && it.personel == Personel.MAAS && Tarih.ayNo(it.gun) == ay }
+            .sumOf { i -> i.kalemler.filter { it.birim == "gün" }.sumOf { it.miktar }.takeIf { it > 0 } ?: 1000L }
+
+    /** Bu ay yazılan hak ediş (maaş/yevmiye/haftalık + prim) */
+    fun buAyHakEdis(kisiId: Int): Long {
+        val ay = Tarih.ayNo(Tarih.bugun())
+        return v.islemler.filter { it.kisiId == kisiId && (it.personel == Personel.MAAS || it.personel == Personel.PRIM) && Tarih.ayNo(it.gun) == ay }.sumOf { it.tutar }
+    }
+
+    /** Çalışan için kısa ücret açıklaması: "Günlükçü · yevmiye 800 ₺ · bu ay 12 gün" */
+    fun ucretOzet(k: Kisi): String = listOf(
+        k.ucretTipi.ad,
+        if (k.maas > 0) "${k.ucretTipi.kisa} ${Para.yaz(k.maas)}" else "",
+        if (k.ucretTipi == UcretTipi.GUNLUK) calisilanGun(k.id).let { if (it > 0) "bu ay ${miktarYaz(it)} gün" else "" } else "",
+    ).filter { it.isNotBlank() }.joinToString(" · ")
 
     /** Seçilen ayın maaşlarını çalışan hesaplarına borç olarak yazar (avanslar kendiliğinden düşülür) */
     fun maaslariYaz(ay: Int = Tarih.ayNo(Tarih.bugun())): Int {
@@ -490,7 +555,8 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         else -> kategori(i.kategoriId)?.ad ?: if (i.tur == Tur.GELIR) "Gelir" else "Gider"
     }
 
-    fun islemEmoji(i: Islem): String = if (i.personel != null) i.personel.emoji else when (i.tur) {
+    fun islemEmoji(i: Islem): String = if (i.personel == Personel.MAAS) (kisi(i.kisiId)?.ucretTipi ?: UcretTipi.AYLIK).emoji
+    else if (i.personel != null) i.personel.emoji else when (i.tur) {
         Tur.TRANSFER -> "🔁"
         Tur.VERDIM -> "📤"
         Tur.ALDIM -> "📥"
@@ -499,14 +565,31 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
 
     /** Alt satır: tür açıklaması + not */
     fun islemAlt(i: Islem, kalemsiz: Boolean = false): String {
-        val tur = if (i.personel != null) i.personel.ad + (if (i.personel == Personel.AVANS || i.personel == Personel.ODEME) hesap(i.hesapId)?.let { " (${it.ad})" } ?: "" else "") else when (i.tur) {
+        val tur = if (i.personel != null) personelAdi(i) +(if (i.personel == Personel.AVANS || i.personel == Personel.ODEME) hesap(i.hesapId)?.let { " (${it.ad})" } ?: "" else "") else when (i.tur) {
             Tur.VERDIM -> if (i.hesapId == null) (if (isModu) "Veresiye satış" else "Verdim") else (if (isModu) "Ödeme yaptım" else "Borç verdim")
             Tur.ALDIM -> if (i.hesapId == null) (if (isModu) "Veresiye alış" else "Aldım") else (if (isModu) "Tahsilat" else "Borç aldım / geri aldım")
             Tur.TRANSFER -> "Transfer"
             else -> hesap(i.hesapId)?.ad ?: ""
         }
-        val urun = if (kalemsiz && i.kalemler.isNotEmpty()) "${i.kalemler.size} kalem" else if (i.kalemler.isNotEmpty()) i.kalemler.joinToString(", ") { kalemKisa(it) } else ""
+        val urun = when {
+            // yevmiye: "3 gün × 1.200 ₺"
+            i.personel != null && i.kalemler.isNotEmpty() -> i.kalemler.joinToString(", ") { "${miktarYaz(it.miktar)} ${it.birim} × ${Para.yaz(it.fiyat)}" }
+            kalemsiz && i.kalemler.isNotEmpty() -> "${i.kalemler.size} kalem"
+            i.kalemler.isNotEmpty() -> i.kalemler.joinToString(", ") { kalemKisa(it) }
+            else -> ""
+        }
         return listOf(tur, urun, i.not).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    /** Çalışan hareketinin adı: günlükçüde "Yevmiye", haftalıkçıda "Haftalık ücret", ödeme "Ücret ödemesi" */
+    fun personelAdi(i: Islem): String {
+        val t = kisi(i.kisiId)?.ucretTipi ?: UcretTipi.AYLIK
+        return when (i.personel) {
+            Personel.MAAS -> when (t) { UcretTipi.GUNLUK -> "Yevmiye"; UcretTipi.HAFTALIK -> "Haftalık ücret"; UcretTipi.AYLIK -> "Maaş" }
+            Personel.ODEME -> if (t == UcretTipi.AYLIK) "Maaş ödemesi" else "Ücret ödemesi"
+            null -> ""
+            else -> i.personel.ad
+        }
     }
 
     /** Hesaba etkisi: + giriş, - çıkış, 0 = yalnız kişi hesabı (veresiye) */

@@ -102,7 +102,11 @@ fun kisiEkstresi(d: UygulamaDurum, k: Kisi, aralik: IntRange?, fisler: Boolean):
     var y = 112f
     c.yazi(KENAR, y, if (k.calisan) "Çalışan" else "Sayın", 9.5f, false, SOLUK)
     c.yazi(KENAR, y + 14f, k.ad, 16f, true, gen = 280f)
-    val bilgi = listOf(k.tel, if (k.calisan && k.maas > 0) "Aylık maaş: ${Para.yaz(k.maas, kurusGoster = true)}" else "", k.not).filter { it.isNotBlank() }.joinToString(" · ")
+    // Günlükçüde dönemde çalışılan gün (yevmiye kalemlerinden)
+    val gunler = if (k.calisan && k.ucretTipi == UcretTipi.GUNLUK)
+        liste.filter { it.personel == Personel.MAAS }.sumOf { i -> i.kalemler.filter { it.birim == "gün" }.sumOf { it.miktar }.takeIf { it > 0 } ?: 1000L } else 0L
+    val ucret = if (k.calisan && k.maas > 0) "${k.ucretTipi.ucretAdi.substringBefore(" (")}: ${Para.yaz(k.maas, kurusGoster = true)}" else ""
+    val bilgi = listOf(k.tel, ucret, if (gunler > 0) "Çalışılan: ${miktarYaz(gunler)} gün" else "", k.not).filter { it.isNotBlank() }.joinToString(" · ")
     c.yazi(KENAR, y + 36f, bilgi, 9.5f, false, SOLUK, gen = 280f)
     // Bakiye kutusu
     c.kutu(GEN - KENAR - 210f, y - 4f, 210f, 60f, ANA_ACIK, 8f)
@@ -149,7 +153,8 @@ fun kisiEkstresi(d: UygulamaDurum, k: Kisi, aralik: IntRange?, fisler: Boolean):
         satir(Tarih.noktali(i.gun), aciklama, if (i.tur == Tur.VERDIM) i.tutar else null, if (i.tur == Tur.ALDIM) i.tutar else null, bakiye)
         // kalem ayrıntısı: "• Un: 25 kg × 30 ₺/kg = 750 ₺"
         val zebra = (sira - 1) % 2 == 1
-        val ekler = i.kalemler.map { "• ${d.kalemAdi(it)}: ${d.kalemHesap(it)}" } +
+        // yevmiyede "gün × ücret" zaten açıklama satırında: ayrıca alt satır açılmaz
+        val ekler = (if (i.personel != null) emptyList() else i.kalemler.map { "• ${d.kalemAdi(it)}: ${d.kalemHesap(it)}" }) +
             listOfNotNull(
                 if (i.indirim > 0) "İndirim: −${Para.yaz(i.indirim, kurusGoster = true)}" else null,
                 if (i.kdv > 0) "KDV %${i.kdv} dahil" else null,
@@ -177,7 +182,9 @@ fun kisiEkstresi(d: UygulamaDurum, k: Kisi, aralik: IntRange?, fisler: Boolean):
         "Borç: size verilen mal / para · Alacak: sizden alınan ödeme.",
         "(B) bakiye bize borcunuzu, (A) bakiye alacağınızı gösterir.",
     )
-    if (k.calisan) aciklamalar[0] = "Borç: verilen avans ve ödemeler · Alacak: hak edilen maaş ve primler."
+    if (k.calisan) aciklamalar[0] = "Borç: verilen avans ve ödemeler · Alacak: hak edilen " + when (k.ucretTipi) {
+        UcretTipi.GUNLUK -> "yevmiye"; UcretTipi.HAFTALIK -> "haftalık ücret"; UcretTipi.AYLIK -> "maaş"
+    } + " ve primler."
     // Planlı (vadesi gelmemiş) hareketler
     val planli = d.v.islemler.filter { it.kisiId == k.id && it.planli }.sortedBy { it.gun }
     if (planli.isNotEmpty()) {
@@ -235,8 +242,9 @@ fun kisiMesaji(d: UygulamaDurum, k: Kisi): String {
         "• ${Tarih.noktali(it.gun)}  ${d.islemAlt(it).ifBlank { if (it.tur == Tur.VERDIM) "Verilen" else "Alınan" }}  ${if (it.tur == Tur.VERDIM) "+" else "−"}${Para.yaz(it.tutar, kurusGoster = true)}"
     }
     val govde = if (k.calisan) when {
-        b < 0 -> "Merhaba ${k.ad}, $tarih itibarıyla ödenecek maaş/alacağınız ${Para.yaz(-b, kurusGoster = true)}."
-        b > 0 -> "Merhaba ${k.ad}, $tarih itibarıyla maaşınızdan düşülecek avans ${Para.yaz(b, kurusGoster = true)}."
+        b < 0 -> "Merhaba ${k.ad}, $tarih itibarıyla ödenecek ${if (k.ucretTipi == UcretTipi.AYLIK) "maaş" else "ücret"} alacağınız ${Para.yaz(-b, kurusGoster = true)}." +
+            (if (k.ucretTipi == UcretTipi.GUNLUK) d.calisilanGun(k.id).let { if (it > 0) " Bu ay ${miktarYaz(it)} gün çalıştınız." else "" } else "")
+        b > 0 -> "Merhaba ${k.ad}, $tarih itibarıyla ${if (k.ucretTipi == UcretTipi.AYLIK) "maaşınızdan" else "ücretinizden"} düşülecek avans ${Para.yaz(b, kurusGoster = true)}."
         else -> "Merhaba ${k.ad}, $tarih itibarıyla hesabınız kapalıdır."
     } else when {
         b > 0 -> "Merhaba ${k.ad}, $tarih itibarıyla hesabınızda ${Para.yaz(b, kurusGoster = true)} borç görünmektedir. Uygun olduğunuzda ödemenizi rica ederiz."

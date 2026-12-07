@@ -76,6 +76,9 @@ fun main(args: Array<String>) {
         "36_ayarlar_kilit" to (Ornek.veri(Mod.EV) to { d -> d.pinKoy("1234"); d.git(Ekran.Ayarlar) }),
         "37_yaklasan_tekrar" to (Ornek.veri(Mod.EV) to { d -> ornekTekrarlar(d); d.git(Ekran.Yaklasan) }),
         "39_excel" to (Ornek.veri(Mod.IS) to { d -> d.excelPaylas(); d.sekme = Sekme.Rapor }),
+        "40_calisan_tipleri" to (Ornek.veri(Mod.IS) to { d -> tipliCalisanlar(d); d.git(Ekran.Calisanlar) }),
+        "41_gunlukcu" to (Ornek.veri(Mod.IS) to { d -> val id = tipliCalisanlar(d); d.git(Ekran.KisiE(id)) }),
+        "42_gunlukcu_pdf" to (Ornek.veri(Mod.IS) to { d -> val id = tipliCalisanlar(d); Cihaz.pdfYaz(kisiEkstresi(d, d.kisi(id)!!, d.donemAraligi(Donem.BuAy), false), "gunlukcu.pdf"); d.git(Ekran.KisiE(id)) }),
         "38_daha_ev" to (Ornek.veri(Mod.EV) to { d -> butceKur(d); ornekTekrarlar(d); d.sekme = Sekme.Daha }),
         "21_pdf" to (fisliVeri() to { d ->
             fisResmiYaz()
@@ -100,6 +103,18 @@ fun main(args: Array<String>) {
         println("ekran/$ad.png")
     }
     kotlin.system.exitProcess(0)
+}
+
+/** İki günlükçü + bir haftalıkçı ekler, bu aya birkaç gün yevmiye yazar; günlükçü Hasan'ın kimliğini döndürür */
+private fun tipliCalisanlar(d: UygulamaDurum): Int {
+    val hasan = d.kisiKaydet(Kisi(0, "Hasan Usta", "0532 444 55 66", "Usta", KisiTuru.CALISAN, 1_200_00, UcretTipi.GUNLUK))
+    val ali = d.kisiKaydet(Kisi(0, "Ali Çırak", "", "Çırak", KisiTuru.CALISAN, 750_00, UcretTipi.GUNLUK))
+    d.kisiKaydet(Kisi(0, "Mehmet Şoför", "", "Dağıtım", KisiTuru.CALISAN, 7_500_00, UcretTipi.HAFTALIK))
+    val b = Tarih.bugun()
+    val ayBasi = Tarih.ayBasi(Tarih.ayNo(b))
+    (ayBasi until b).forEach { g -> if (Tarih.haftaGunu(g) != 7) d.yevmiyeYaz(listOf(d.kisi(hasan)!! to 1000L, d.kisi(ali)!! to if (g % 3 == 0) 500L else 1000L), g) }
+    d.islemKaydet(bos(Tur.VERDIM).copy(kisiId = hasan, hesapId = 1, tutar = 3_000_00, gun = b - 2, personel = Personel.AVANS))
+    return hasan
 }
 
 private fun kat(d: UygulamaDurum, ad: String): Int = d.v.kategoriler.first { it.ad == ad }.id

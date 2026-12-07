@@ -29,6 +29,7 @@ YENİ
 • Aylık bütçe: market, yemek, fatura gibi kategorilere harcama sınırı koy; %80'e gelince ve aşınca uyarsın.
 • Uygulama kilidi: 4 haneli PIN ile kayıtların başkasının gözünden uzak kalsın.
 • Excel'e aktar: tüm işlemleri ya da seçtiğin dönemi Excel'de açılan tablo dosyası olarak paylaş.
+• Günlükçü, haftalıkçı, aylıkçı: çalışanın ücret düzenini seç. Günlükçüye çalıştığı günlerin yevmiyesini (yarım gün dahil) tek dokunuşla yaz, ay sonunda kaç gün çalıştığını gör; haftalıkçının haftalığını, aylıkçının maaşını toplu işle.
 • Hesap makinesi: tutar kutusuna 120+35×2 gibi hesabı yaz, sonucu kendisi bulsun.
 • Fiş ve fatura fotoğrafı: aldığın malın fişini kameradan çek ya da galeriden seç, işleme ekle; kaybolmasın.
 • Çalışanlar: avans ver, maaşı yaz, prim ekle, kalan maaşı öde. Ay sonunda avanslar düşülmüş net tutarı gör; tüm çalışanların maaşını tek dokunuşla işle.
