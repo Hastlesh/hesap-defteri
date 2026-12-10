@@ -8,6 +8,7 @@ struct HesapDefteriApp: App {
     var body: some Scene {
         WindowGroup {
             KotlinEkran().ignoresSafeArea()
+                .onAppear { Kopru.paylasilan.reklamlariBaslat() }
                 .onChange(of: evre) { yeni in if yeni == .active { Kopru.paylasilan.reklamlariBaslat() } }
         }
     }
