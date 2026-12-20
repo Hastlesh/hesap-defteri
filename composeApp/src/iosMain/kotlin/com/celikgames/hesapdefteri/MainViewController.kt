@@ -26,6 +26,7 @@ fun MainViewController(kopru: IosKopru?) = ComposeUIViewController {
                 "gonder" -> d.git(Ekran.KisiE(150, gonder = true))
                 "karsilama" -> d.git(Ekran.Karsilama)
             }
+            if (ortam("HESAP_ORNEK") == null) d.acilisBildirimleri()
             // Uygulama kilidi + tekrarlayan işlemler: arka plana gidiş / dönüş
             val merkez = NSNotificationCenter.defaultCenter
             merkez.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ -> d.arkaPlan() }

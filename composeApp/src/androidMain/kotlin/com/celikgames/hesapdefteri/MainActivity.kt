@@ -1,5 +1,6 @@
 package com.celikgames.hesapdefteri
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.provider.ContactsContract
@@ -14,6 +15,7 @@ import java.lang.ref.WeakReference
 
 class MainActivity : ComponentActivity() {
     private lateinit var durum: UygulamaDurum
+    private var izinSonuc: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -28,7 +30,11 @@ class MainActivity : ComponentActivity() {
         Cihaz.kameraIste = { kamera.launch(it) }
         Cihaz.galeriIste = { galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         Cihaz.rehberIste = { rehber.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
+        // Android 13+ bildirim izni (ilk yaklaşan ödeme kaydedilirken istenir)
+        val izin = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> izinSonuc?.invoke(ok); izinSonuc = null }
+        Bildirim.izinIsteyici = { s -> izinSonuc = s; izin.launch(Manifest.permission.POST_NOTIFICATIONS) }
         durum = UygulamaDurum(lifecycleScope)
+        durum.acilisBildirimleri()
         // Geri tuşu: uygulama içi ekran yığını; en baştaysa uygulamadan çık
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

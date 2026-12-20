@@ -102,6 +102,16 @@ fun main(args: Array<String>) {
         }),
     )
     val sec = args.firstOrNull() ?: "hepsi"
+    if (sec == "bildirim") {
+        Depo.harita.clear(); Depo.yaz("veri", JSON.encodeToString(Veri.serializer(), Ornek.veri(Mod.EV)))
+        val d = UygulamaDurum(CoroutineScope(Dispatchers.Unconfined))
+        d.islemKaydet(bos(Tur.GIDER).copy(hesapId = 1, tutar = 2_500_00, gun = Tarih.bugun() + 3, planli = true, not = "Elektrik faturası"))
+        d.islemKaydet(bos(Tur.VERDIM).copy(kisiId = d.v.kisiler.first().id, tutar = 800_00, gun = Tarih.bugun(), planli = true))
+        d.bildirimleriKur()
+        Bildirim.son.forEach { println("BILDIRIM ${it.no} ${it.yil}-${it.ay}-${it.gun} ${it.dakika / 60}:${it.dakika % 60} | ${it.baslik} | ${it.metin}") }
+        println("planli islem: ${d.v.islemler.count { it.planli }}, bildirim: ${Bildirim.son.size}")
+        kotlin.system.exitProcess(0)
+    }
     senaryolar.filterKeys { sec == "hepsi" || it.contains(sec) }.forEach { (ad, s) ->
         Depo.harita.clear()
         s.first?.let { Depo.yaz("veri", JSON.encodeToString(Veri.serializer(), it)) }

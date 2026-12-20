@@ -178,6 +178,10 @@ data class Ayarlar(
     val yardimKapali: Boolean = false,
 )
 
+/** Telefona kurulacak tek bir hatırlatma bildirimi (yerel saat) */
+@Serializable
+data class Planli(val no: Int, val yil: Int, val ay: Int, val gun: Int, val dakika: Int, val baslik: String, val metin: String)
+
 @Serializable
 data class Veri(
     val ayar: Ayarlar = Ayarlar(),

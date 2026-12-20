@@ -66,6 +66,9 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         tekrarlariIsle()
     }
 
+    /** Açılışta bir kez (ekran görüntüsü/örnek veride çağrılmaz) */
+    fun acilisBildirimleri() { if (izinIstendi) bildirimleriKur() }
+
     /* ---------------- uygulama kilidi (PIN) ---------------- */
 
     /** PIN konmuşsa açılışta kilitli başlar */
@@ -122,6 +125,7 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         val t = Tekrar(tid, i.copy(id = 0, planli = false, fotolar = emptyList(), tekrarId = null), s, sonrakiTarih(i.gun, s), otomatik, Tarih.ymd(i.gun)[2])
         degistir { it.copy(tekrarlar = it.tekrarlar + t) }
         tekrarlariIsle()
+        if (!otomatik) bildirimIzniSor()
         return tid
     }
 
@@ -227,7 +231,47 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
     private fun degistir(f: (Veri) -> Veri) {
         v = f(v)
         kayitIsi?.cancel()
-        kayitIsi = kapsam.launch { delay(400); hemenKaydet() }
+        kayitIsi = kapsam.launch { delay(400); hemenKaydet(); bildirimleriKur() }
+    }
+
+    /* ---------------- ödeme günü bildirimleri ---------------- */
+
+    private var sonPlanImza: String? = null
+    private var izinIstendi = Depo.oku("bildirimIzni") != null
+
+    /** Henüz ödenmemiş (planlı) her işlem için: bir gün önce 20.00'de ve günü gelince 10.00'da bildirim */
+    fun bildirimPlani(): List<Planli> {
+        val bugun = Tarih.bugun()
+        val liste = mutableListOf<Planli>()
+        for (i in v.islemler.filter { it.planli && it.gun >= bugun }.sortedBy { it.gun }) {
+            val alacak = i.tur == Tur.GELIR || i.tur == Tur.VERDIM
+            val ne = if (alacak) "tahsilat" else "ödeme"
+            val metin = "${islemBaslik(i)}: ${Para.yaz(i.tutar)}" + (if (i.not.isNotBlank()) " · ${i.not.take(60)}" else "")
+            val dun = Tarih.ymd(i.gun - 1); val gun = Tarih.ymd(i.gun)
+            if (i.gun - 1 >= bugun) liste += Planli(liste.size, dun[0], dun[1], dun[2], 20 * 60, "Yarın $ne günü", metin)
+            liste += Planli(liste.size, gun[0], gun[1], gun[2], 10 * 60, "Bugün $ne günü", "$metin · Ödendiyse uygulamada işaretle")
+            if (liste.size >= 60) break
+        }
+        return liste.take(60)
+    }
+
+    /** Plan değiştiyse telefondaki bildirimleri yeniden kurar */
+    fun bildirimleriKur() {
+        val p = bildirimPlani()
+        val imza = p.joinToString("|") { "${it.yil}-${it.ay}-${it.gun}-${it.dakika}-${it.baslik}-${it.metin}" } + "@" + Tarih.bugun()
+        if (imza == sonPlanImza) return
+        sonPlanImza = imza
+        runCatching { Bildirim.kur(p) }
+    }
+
+    /** İlk yaklaşan ödeme kaydedilince bir kez bildirim izni sorulur */
+    private fun bildirimIzniSor() {
+        if (izinIstendi) return
+        izinIstendi = true; Depo.yaz("bildirimIzni", "1")
+        Bildirim.izinIste { ok ->
+            if (ok) { sonPlanImza = null; bildirimleriKur(); mesaj = "🔔 Ödeme günü gelince bildirim gelecek" }
+            else mesaj = "Bildirim izni kapalı: yaklaşan ödemeler yalnız uygulamada görünür"
+        }
     }
 
     fun hemenKaydet() { Depo.yaz("veri", JSON.encodeToString(Veri.serializer(), v)) }
@@ -272,6 +316,7 @@ class UygulamaDurum(private val kapsam: CoroutineScope) {
         v.islemler.firstOrNull { it.id == yeni.id }?.fotolar?.filter { it !in yeni.fotolar }?.forEach { Cihaz.dosyaSil(it) }
         degistir { veri -> veri.copy(islemler = veri.islemler.filter { it.id != yeni.id } + yeni) }
         mesaj = if (i.id == 0) "Kaydedildi" else "Güncellendi"
+        if (yeni.planli) bildirimIzniSor()
     }
 
     /** Ödenmiş ama ileri tarihli kayıtlar (ay yanlış seçilmiş olabilir) */

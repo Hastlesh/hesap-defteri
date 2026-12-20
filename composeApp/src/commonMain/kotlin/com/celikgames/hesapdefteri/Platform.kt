@@ -25,6 +25,14 @@ expect object GecisReklami {
     fun goster(): Boolean
 }
 
+/** Yerel bildirimler (sunucu yok): Android AlarmManager · iPhone UNUserNotificationCenter */
+expect object Bildirim {
+    /** İzin iste (Android 13+ / iPhone); sonuç ana iş parçacığında */
+    fun izinIste(sonuc: (Boolean) -> Unit)
+    /** Eskileri silip bu listeyi kurar (en fazla 60) */
+    fun kur(liste: List<Planli>)
+}
+
 /** Mağazada puan verme penceresi (kullanıcı isterse) */
 expect fun magazaSayfasiAc()
 

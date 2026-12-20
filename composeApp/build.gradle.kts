@@ -61,8 +61,8 @@ android {
         applicationId = "com.celikgames.hesapdefteri"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         // AdMob "Hesap Defteri" (Android, Celik Games, 2026-12-05): yalnız şerit "Ana ekran serit" (tam ekran reklam yok).
         // Deneme (debug) derlemesinde Google'ın TEST birimleri — kendi reklamına tıklamak hesabı kapattırır.
         buildConfigField("boolean", "REKLAM_TEST", "false")
